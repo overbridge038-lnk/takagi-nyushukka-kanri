@@ -14,7 +14,7 @@ header small{opacity:.7}
 .sp{flex:1}
 button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #4a5d79;background:#22385a;color:#fff;cursor:pointer;font-weight:700}
 button.sm{padding:3px 8px;font-size:12px}
-#sync{font-size:13px;padding:3px 8px;border-radius:12px;background:#444}
+#sync{cursor:pointer;font-size:13px;padding:3px 8px;border-radius:12px;background:#444}
 #sync.ok{background:#0a7a3a}#sync.off{background:#b26a00}#sync.ng{background:#c62828}
 main{padding:10px 12px 40px;max-width:1100px;margin:auto}
 .modes{display:flex;gap:10px;margin-bottom:8px}
@@ -59,7 +59,7 @@ dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);bo
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-03c</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-03d</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -262,8 +262,13 @@ function render(){
   $('hist').innerHTML=`<tr><th class="l">時刻</th><th>区分</th><th>QR</th><th class="l">背番</th><th class="l">品番</th><th>数量(個)</th><th class="l">端末</th><th class="l">異常</th><th></th></tr>`+
    H.map(x=>`<tr style="${x.void?'text-decoration:line-through;color:#999':''}" class="${x.ng?'warn':''}"><td class="l">${new Date(x.ts).toLocaleTimeString('ja-JP')}</td><td>${x.mode==='in'?'入荷':'出荷'}</td><td>${esc(x.type)}</td><td class="l">${esc(x.se)}</td><td class="l">${esc(x.pn)}</td>
    <td><a href="#" data-q="${x.id}" style="font-weight:800">${x.qty}</a></td><td class="l">${esc(x.device)}</td><td class="l">${esc(x.ng)}</td><td>${x.void?`<button class="sm" data-u="${x.id}">戻す</button>`:`<button class="sm" data-v="${x.id}">取消</button>`}</td></tr>`).join('');
-  $('sync').textContent=S.url?(navigator.onLine?(unsynced()?`送信待ち ${unsynced()}件`:'同期OK'):`オフライン（送信待ち ${unsynced()}件）`):'この端末のみ';
-  $('sync').className=S.url?(navigator.onLine&&!unsynced()?'ok':'off'):'off';
+  // 表示は「最後の通信の結果」で決める（通信の途中で同期OKに戻さない＝チカチカ防止）
+  const n=unsynced(),pend=n?`（送信待ち ${n}件）`:'';
+  if(!S.url){$('sync').textContent='この端末のみ';$('sync').className='off';}
+  else if(!navigator.onLine){$('sync').textContent='オフライン'+pend;$('sync').className='off';}
+  else if(syncErr){$('sync').textContent='接続エラー'+pend;$('sync').className='ng';}
+  else if(!syncOkAt){$('sync').textContent='接続中…'+pend;$('sync').className='off';}
+  else{$('sync').textContent=n?`送信待ち ${n}件`:'同期OK';$('sync').className=n?'off':'ok';}
 }
 const unsynced=()=>S.scans.filter(x=>!x.synced).length;
 function result(cls,big,msg){const r=$('result');r.className=cls;r.innerHTML=`<div class="big">${big}</div><div class="msg">${msg}</div>`;beep(cls==='ng'?'ng':cls==='warn'?'warn':'ok');}
@@ -299,27 +304,38 @@ function onScan(raw){
 }
 
 /* ===== 共有（GAS）：端末に貯めて、つながったら自動送信 ===== */
+let syncErr='',syncOkAt=0;   // 最後の通信エラーの理由／最後に成功した時刻
 async function gas(body){
-  const r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:S.token,...body})});
-  const j=await r.json();if(j.error)throw new Error(j.error);return j;
+  let r;
+  try{r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:S.token,...body})});}
+  catch(e){throw new Error('GASに届きません（URL・Wi-Fiを確認）');}
+  const t=await r.text();let j;
+  try{j=JSON.parse(t);}catch(e){
+    const msg=(t.match(/<title>([^<]*)/i)||[])[1]||t.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
+    throw new Error('GASの返事が読めません（HTTP '+r.status+'）：'+msg);}
+  if(j.error)throw new Error('GAS：'+j.error);return j;
 }
 let busy=false;
 async function push(){
   if(!S.url||busy||!navigator.onLine)return;busy=true;
   try{const list=S.scans.filter(x=>!x.synced);
     if(list.length){await gas({action:'upsert',scans:list.map(({synced,...r})=>r)});list.forEach(x=>{if(x.updated===list.find(y=>y.id===x.id).updated)x.synced=true;});save();}
-  }catch(e){console.warn(e);}busy=false;render();
+  }catch(e){syncErr=e.message;console.warn(e);}finally{busy=false;}render();
 }
 async function pushOrders(id){if(!S.url||!navigator.onLine)return;try{await gas({action:'setOrders',batch:id,order:S.orders[id]});}catch(e){console.warn(e);}}
+let pulling=false;
 async function pull(){
-  if(!S.url||!navigator.onLine)return;
-  try{await push();const j=await gas({action:'state',batch:S.batch});
+  if(!S.url||!navigator.onLine||pulling)return;   // 前の通信が終わる前に次を出さない（GAS側の順番待ちを防ぐ）
+  pulling=true;
+  try{await push();if(syncErr&&unsynced())throw new Error(syncErr);
+    const j=await gas({action:'state',batch:S.batch});
     for(const o of j.orders||[]){const l=S.orders[o.id];if(!l||l.loaded<o.loaded||(l.loaded===o.loaded&&(o.shipUpd||0)>(l.shipUpd||0)))S.orders[o.id]=o;}
     if(!S.batch&&j.latest)S.batch=j.latest;
     for(const s of j.scans||[]){const l=S.scans.find(x=>x.id===s.id);
       if(!l)S.scans.push({...s,synced:true});else if(l.synced&&s.updated>l.updated)Object.assign(l,s,{synced:true});}
-    save();render();
-  }catch(e){$('sync').textContent='接続エラー';$('sync').className='ng';}
+    syncErr='';syncOkAt=Date.now();save();
+  }catch(e){syncErr=e.message;console.warn(e);}
+  finally{pulling=false;render();}
 }
 
 /* ===== 操作 ===== */
@@ -341,6 +357,8 @@ $('bCsv').onclick=()=>{const T=totals();const h='背番,品番,収容数,発注�
   const b=new Blob(['﻿'+h+T.map(i=>[i.se,i.pn,i.cap,fmt(i.ord),i.inB,i.inQ,i.outB,i.outQ,i.remB,i.remQ,state(i)[1]].join(',')).join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`差異_${S.batch}.csv`;a.click();};
 $('bSet').onclick=()=>{$('sDev').value=S.device;$('sUrl').value=S.url;$('sTok').value=S.token;$('sHol').value=S.hol;$('sWork').value=S.work;$('dlg').showModal();};
+$('sync').onclick=()=>alert(syncErr?'接続エラーの理由：\n'+syncErr+'\n\n【よくある原因】\n・GASのデプロイが「アクセス：全員」になっていない\n・Code.gsを直したあと「新しいバージョン」でデプロイしていない\n・URLが /exec で終わっていない\n・合言葉が端末とGASで違う'
+  :(syncOkAt?'最後に同期した時刻：'+new Date(syncOkAt).toLocaleTimeString('ja-JP'):'まだ同期していません'));
 $('sCancel').onclick=()=>$('dlg').close();
 $('sOk').onclick=()=>{
   const bad=[...calSet($('sHol').value).bad,...calSet($('sWork').value).bad];
