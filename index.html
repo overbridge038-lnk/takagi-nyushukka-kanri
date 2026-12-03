@@ -59,7 +59,7 @@ dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);bo
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-03d</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-03e</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -98,7 +98,7 @@ dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);bo
 /* ===== 設定値（ここだけ見れば調整できる） ===== */
 const STORE='nyushukka-v1';       // 端末内保存キー
 const POLL_MS=5000;                // 共有データの取り込み間隔
-const SHIP_DAYS=2;                 // 出荷日＝納入日から何稼働日後か（翌々稼働日＝2）
+const SHIP_DAYS=2;                 // 出荷日＝報告書の発行日（CSV13列目）から何稼働日後か（翌々稼働日＝2）
 let S=JSON.parse(localStorage.getItem(STORE)||'null')||{device:'',url:'',token:'',batch:'',orders:{},scans:[]};
 S.hol=S.hol||'';S.work=S.work||'';
 let mode='in';
@@ -131,7 +131,8 @@ const WD='日月火水木金土';
 const mdw=y8=>{const d=toDate(y8);return d?`${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`:'';};
 // その年のカレンダー（休日）が入っているか：未設定なら黄色で知らせる
 const calHasYear=y8=>[...calSet(S.hol).set].some(k=>k.slice(0,4)===String(y8).slice(0,4));
-function setShip(o){if(o&&o.last){o.ship=shipDate(o.last);o.shipUpd=Date.now();}}
+// 出荷日：CSVの発行日（base）があれば翌々稼働日、PDFだけのときは報告書の納入日（del）をそのまま使う
+function setShip(o){if(!o||!(o.base||o.del))return;o.ship=o.base?shipDate(o.base):o.del;o.shipUpd=Date.now();}
 
 /* ===== 報告書（CSV／PDF）読込：高木製作所 発注データ ===== */
 function parseCsv(buf,name){
@@ -139,7 +140,7 @@ function parseCsv(buf,name){
   const rows=[];
   for(const line of text.split(/\r?\n/)){const t=line.trim();if(!t||/^(HD|TR)/.test(t))continue;
     const f=t.split(',').map(x=>x.replace(/^"|"$/g,''));if(!/^[AZC]$/.test(f[0])||f.length<20)continue;
-    rows.push({kubun:f[0],se:f[6].trim(),pn:f[7].trim(),cap:num(f[8]),date:f[10],bin:f[11],box:num(f[16]),qty:num(f[17]),bt:(f[19]||'').trim()});}
+    rows.push({kubun:f[0],se:f[6].trim(),pn:f[7].trim(),cap:num(f[8]),date:f[10],iss:f[12],bin:f[11],box:num(f[16]),qty:num(f[17]),bt:(f[19]||'').trim()});}
   if(!rows.length)throw new Error('CSVに発注明細が見つかりません');return {rows,file:name};
 }
 function latin1(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return s;}
@@ -182,8 +183,9 @@ async function handleFiles(fs){
   if(PEND.csv&&PEND.pdf){const k=o=>[o.kubun,o.se,basePn(o.pn),o.cap,o.qty,o.date].join('|');const a=PEND.csv.rows.map(k).sort(),b=PEND.pdf.rows.map(k).sort();
     if(a.join('\n')!==b.join('\n'))w=`CSV（${a.length}件）とPDF（${b.length}件）の内容が一致しません。CSVの内容を使います。`;else w='CSVとPDFの内容は一致しました。';}
   const id=src.file.replace(/\.(csv|pdf)$/i,'').replace(/PRN$/i,'');
-  const last=src.rows.filter(o=>o.kubun==='A').map(o=>String(o.date).replace(/\D/g,'')).filter(x=>/^\d{8}$/.test(x)).sort().pop()||'';
-  S.orders[id]={id,file:src.file,rows:stack(src.rows),loaded:Date.now(),last};setShip(S.orders[id]);S.batch=id;save();
+  const maxD=(rs,k)=>rs.filter(o=>o.kubun==='A').map(o=>String(o[k]||'').replace(/\D/g,'')).filter(x=>/^\d{8}$/.test(x)).sort().pop()||'';
+  const base=PEND.csv?maxD(PEND.csv.rows,'iss'):'',del=maxD(src.rows,'date');   // base＝発行日（CSV13列目）、del＝納入日（11列目）
+  S.orders[id]={id,file:src.file,rows:stack(src.rows),loaded:Date.now(),base,del};setShip(S.orders[id]);S.batch=id;save();
   showWarn(w);render();pushOrders(id);
 }
 const showWarn=t=>{$('warn').innerHTML=t?`<div class="card ${/一致しません/.test(t)?'red':'ok'}" style="margin:6px 0">${esc(t)}</div>`:'';};
@@ -244,8 +246,11 @@ function render(){
   const sum=(k)=>T.reduce((a,i)=>a+i[k],0);
   const ngN=T.filter(i=>state(i)[0]==='ng').length, doneN=T.filter(i=>state(i)[0]==='done').length;
   const O=cur();let ship='<div class="card ship"><div class="k">出荷日</div><div class="v">―</div><div class="s">報告書を読み込むと出ます</div></div>';
-  if(O&&O.ship)ship=`<div class="card ship"><div class="k">出荷日（納入${esc(md(O.last))}の翌々稼働日）</div><div class="v">${mdw(O.ship)}</div>`+
-    (calHasYear(O.ship)?'<div class="s">トヨタカレンダー反映</div>':'<div class="s w">⚠ カレンダー未設定（土日のみ休み）→設定へ</div>')+'</div>';
+  if(O&&O.ship&&(O.base||O.del)){
+    const k=O.base?`出荷日（発行${esc(md(O.base))}の翌々稼働日）`:'出荷日（報告書の納入日）';
+    const sub=(O.del&&O.del!==O.ship)?`<div class="s w">⚠ 報告書の納入日（${esc(mdw(O.del))}）と違います。カレンダーを確認</div>`  // 突き合わせ：計算と報告書がずれたら知らせる
+      :!calHasYear(O.ship)?'<div class="s w">⚠ カレンダー未設定（土日のみ休み）→設定へ</div>':'<div class="s">トヨタカレンダー反映</div>';
+    ship=`<div class="card ship"><div class="k">${k}</div><div class="v">${mdw(O.ship)}</div>${sub}</div>`;}
   else if(O)ship='<div class="card ship"><div class="k">出荷日</div><div class="v">―</div><div class="s w">報告書を読み直してください</div></div>';
   $('cards').innerHTML=`<div class="card"><div class="k">発注（箱）</div><div class="v">${fmt(sum('ord'))}</div></div>
    <div class="card"><div class="k">入荷（箱／個）</div><div class="v">${sum('inB')}／${sum('inQ').toLocaleString()}</div></div>
@@ -365,7 +370,7 @@ $('sOk').onclick=()=>{
   if(bad.length){alert('カレンダーの日付が読めません（直してから保存）：\n'+bad.join('\n'));return;}  // ポカヨケ：読めない日付は保存しない
   const calChg=S.hol!==$('sHol').value||S.work!==$('sWork').value;
   S.device=$('sDev').value.trim();S.url=$('sUrl').value.trim();S.token=$('sTok').value.trim();S.hol=$('sHol').value;S.work=$('sWork').value;
-  if(calChg)Object.values(S.orders).forEach(o=>{if(o.last){setShip(o);pushOrders(o.id);}});  // カレンダー変更→出荷日を計算し直して共有
+  if(calChg)Object.values(S.orders).forEach(o=>{if(o.base||o.del){setShip(o);pushOrders(o.id);}});  // カレンダー変更→出荷日を計算し直して共有
   save();$('dlg').close();pull();render();};
 addEventListener('online',()=>{pull();});addEventListener('offline',render);
 setInterval(pull,POLL_MS);
