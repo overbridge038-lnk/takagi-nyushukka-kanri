@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>入出荷管理</title>
+<style>
+:root{--bg:#eef0f3;--ink:#1d232b;--sub:#5b6573;--line:#cfd5dd;--ok:#0a7a3a;--ng:#c62828;--warn:#b26a00;--in:#1f5fae;--out:#d9570f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif;font-size:15px}
+header{background:#14263f;color:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;z-index:10}
+header h1{font-size:17px;margin:0}
+header small{opacity:.7}
+.sp{flex:1}
+button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #4a5d79;background:#22385a;color:#fff;cursor:pointer;font-weight:700}
+button.sm{padding:3px 8px;font-size:12px}
+#sync{font-size:13px;padding:3px 8px;border-radius:12px;background:#444}
+#sync.ok{background:#0a7a3a}#sync.off{background:#b26a00}#sync.ng{background:#c62828}
+main{padding:10px 12px 40px;max-width:1100px;margin:auto}
+.modes{display:flex;gap:10px;margin-bottom:8px}
+.modes button{flex:1;font-size:22px;padding:14px;background:#fff;color:#555;border:3px solid #bbb}
+.modes button.on.in{background:var(--in);color:#fff;border-color:var(--in)}
+.modes button.on.out{background:var(--out);color:#fff;border-color:var(--out)}
+#scan{width:100%;font-size:22px;padding:12px;border:3px solid var(--in);border-radius:10px}
+body.out #scan{border-color:var(--out)}
+#result{margin:8px 0;border-radius:10px;padding:12px 14px;background:#fff;border-left:14px solid #bbb;min-height:92px}
+#result.ok{border-color:var(--ok);background:#e8f6ee}
+#result.warn{border-color:var(--warn);background:#fff6e0}
+#result.ng{border-color:var(--ng);background:#fdecec}
+#result .big{font-size:24px;font-weight:800}
+#result .msg{font-size:18px;font-weight:700;margin-top:4px}
+.cards{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.card{background:#fff;border:1px solid #e1e5ea;border-radius:10px;padding:6px 12px;min-width:120px}
+.card .k{font-size:12px;color:var(--sub)}.card .v{font-size:20px;font-weight:800}
+.card.red .v{color:var(--ng)}.card.ok .v{color:var(--ok)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.bar select,.bar input{font:inherit;padding:6px;border-radius:6px;border:1px solid var(--line)}
+#drop{border:2px dashed #9fb3cf;border-radius:10px;background:#fff;padding:10px;text-align:center;color:var(--sub);cursor:pointer}
+#drop.over{background:#eaf2ff}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
+th,td{border:1px solid var(--line);padding:4px 6px;text-align:right;white-space:nowrap}
+th{background:#e4e9f0;position:sticky;top:50px}
+td.l,th.l{text-align:left}
+tr.ng td{background:#fdecec}tr.warn td{background:#fff6e0}tr.done td{background:#e8f6ee;color:#555}tr.wait td{color:#888}
+td.st{text-align:left;font-weight:700}
+.rem{font-size:17px;font-weight:800}
+h2{font-size:15px;margin:16px 0 6px}
+.hist td{font-size:13px}
+.dim{color:var(--sub);font-size:12px}
+dialog{border:none;border-radius:12px;padding:16px;max-width:520px;width:92%}
+dialog label{display:block;margin:8px 0 2px;font-weight:700}
+dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px}
+</style>
+</head>
+<body class="in">
+<header>
+  <h1>入出荷管理 <small>ver2026-12-03</small></h1>
+  <span id="sync" class="off">未接続</span>
+  <div class="sp"></div>
+  <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
+  <button id="bCsv">差異CSV</button>
+  <button id="bSet">設定</button>
+  <input type="file" id="file" accept=".csv,.pdf" multiple hidden>
+</header>
+<main>
+  <div class="modes"><button id="mIn" class="in on">入荷</button><button id="mOut" class="out">出荷</button></div>
+  <input id="scan" autocomplete="off" placeholder="ここにQRを読み取り（入荷モード）">
+  <div id="result"><div class="msg dim">モードを確認して、QRを読み取ってください</div></div>
+  <div class="cards" id="cards"></div>
+  <div class="bar"><span>報告書：</span><select id="batch"></select>
+    <span>表示：</span><select id="flt"><option value="todo">未完了・異常を上に</option><option value="all">全部</option><option value="ng">異常のみ</option></select>
+    <input id="q" placeholder="背番・品番で絞り込み" size="16"></div>
+  <div id="drop">出荷数報告書の <b>CSV／PDF</b> をここにドラッグ＆ドロップ（両方入れると内容も突き合わせます）</div>
+  <div id="warn"></div>
+  <h2>品番別 山積み（入荷を正として、出荷を減数管理）</h2>
+  <div style="overflow-x:auto"><table id="tbl"></table></div>
+  <h2>読取履歴（最新30件・数量はタップで書き換え）</h2>
+  <div style="overflow-x:auto"><table id="hist" class="hist"></table></div>
+</main>
+<dialog id="dlg">
+  <b>設定</b>
+  <label>端末名（例：タブレット1）</label><input id="sDev">
+  <label>GAS ウェブアプリURL（空欄＝この端末だけで動作）</label><input id="sUrl">
+  <label>合言葉（GASと同じもの）</label><input id="sTok">
+  <div style="margin-top:12px;display:flex;gap:8px"><button id="sOk">保存</button><button id="sCancel" style="background:#777">閉じる</button></div>
+</dialog>
+
+<script>
+/* ===== 設定値（ここだけ見れば調整できる） ===== */
+const STORE='nyushukka-v1';       // 端末内保存キー
+const POLL_MS=5000;                // 共有データの取り込み間隔
+let S=JSON.parse(localStorage.getItem(STORE)||'null')||{device:'',url:'',token:'',batch:'',orders:{},scans:[]};
+let mode='in';
+const $=id=>document.getElementById(id);
+const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(S));}catch(e){}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=s=>Number(String(s??'').replace(/[,\s]/g,''))||0;
+const basePn=p=>String(p||'').trim().replace(/-00$/,'');
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+const md=s=>/^\d{8}$/.test(s)?`${+s.slice(4,6)}/${+s.slice(6,8)}`:s;
+
+/* ===== 音（OK=短い高音、NG=長い低音）と振動：異常は必ず気づかせる（アンドン） ===== */
+let AC;function beep(k){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);
+  o.frequency.value=k==='ok'?1200:(k==='warn'?700:260);g.gain.value=.25;o.start();o.stop(AC.currentTime+(k==='ok'?.08:(k==='warn'?.25:.7)));}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(k==='ok'?30:[200,100,200]);}catch(e){}}
+
+/* ===== 報告書（CSV／PDF）読込：高木製作所 発注データ ===== */
+function parseCsv(buf,name){
+  let text;try{text=new TextDecoder('shift_jis').decode(buf);}catch(e){text=new TextDecoder().decode(buf);}
+  const rows=[];
+  for(const line of text.split(/\r?\n/)){const t=line.trim();if(!t||/^(HD|TR)/.test(t))continue;
+    const f=t.split(',').map(x=>x.replace(/^"|"$/g,''));if(!/^[AZC]$/.test(f[0])||f.length<20)continue;
+    rows.push({kubun:f[0],se:f[6].trim(),pn:f[7].trim(),cap:num(f[8]),date:f[10],bin:f[11],box:num(f[16]),qty:num(f[17]),bt:(f[19]||'').trim()});}
+  if(!rows.length)throw new Error('CSVに発注明細が見つかりません');return {rows,file:name};
+}
+function latin1(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return s;}
+function unescLit(s){const o=[];for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c!==92){o.push(c&255);continue;}const n=s[i+1];const m={n:10,r:13,t:9,b:8,f:12};
+  if(m[n]!==undefined){o.push(m[n]);i++;}else if(/[0-7]/.test(n)){let x='',j=i+1;while(j<s.length&&x.length<3&&/[0-7]/.test(s[j])){x+=s[j];j++;}o.push(parseInt(x,8)&255);i=j-1;}
+  else if(n==='\r'||n==='\n'){i++;}else{o.push(n.charCodeAt(0)&255);i++;}}return o;}
+const u16be=b=>{let s='';for(let i=0;i+1<b.length;i+=2)s+=String.fromCharCode((b[i]<<8)|b[i+1]);return s;};
+async function inflate(u8){const ds=new DecompressionStream('deflate');return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer());}
+async function pdfLines(buf){
+  const u8=new Uint8Array(buf),s=latin1(u8),items=[];let page=0;const re=/<<([^]*?)>>\s*stream\r?\n?/g;let m;
+  while((m=re.exec(s))){const st=re.lastIndex,en=s.indexOf('endstream',st);if(en<0)break;let c=s.slice(st,en);
+    if(/\/FlateDecode/.test(m[1])){try{c=latin1(await inflate(u8.subarray(st,en)));}catch(e){continue;}}
+    if(!/T[Jj]/.test(c))continue;const tre=/\/F\d+\s+([\d.]+)\s+Tf[^]*?(-?[\d.]+)\s+(-?[\d.]+)\s+Td\s*\[([^]*?)\]\s*TJ/g;let t,found=false;
+    while((t=tre.exec(c))){found=true;let txt='';const tk=/<([0-9a-fA-F\s]*)>|\(((?:\\[^]|[^\\)])*)\)/g;let k;
+      while((k=tk.exec(t[4]))){let b;if(k[1]!==undefined){const h=k[1].replace(/\s/g,'');b=[];for(let i=0;i<h.length;i+=2)b.push(parseInt(h.substr(i,2),16));}else b=unescLit(k[2]);txt+=u16be(b);}
+      items.push({page,y:+t[3],x:+t[2],txt});}
+    if(found)page++;}
+  items.sort((a,b)=>a.page-b.page||b.y-a.y||a.x-b.x);return items.map(i=>i.txt.replace(/�/g,''));
+}
+async function parsePdf(buf,name){
+  const lines=await pdfLines(buf);if(!lines.length)throw new Error('PDFから文字を読み取れません');
+  const rows=[],seen=new Set();
+  for(const L of lines){const r=L.match(/^\s*(\d+)\.\s+([AZC])\s+(\d)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d\d\/\d\d\/\d\d)\s+(\d+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)/);
+    if(r&&!seen.has(r[1])){seen.add(r[1]);rows.push({kubun:r[2],se:r[6],pn:r[7],bt:r[8],date:'20'+r[9].replace(/\//g,''),bin:r[10],cap:num(r[11]),box:num(r[12]),qty:num(r[13])});}}
+  if(!rows.length)throw new Error('PDFに発注明細が見つかりません');return {rows,file:name};
+}
+/* 品番（背番）単位に山積み。報告書＝発注。CとZは除く */
+function stack(rows){
+  const m={};for(const o of rows){if(o.kubun!=='A')continue;const a=m[o.se]||(m[o.se]={se:o.se,pn:o.pn,cap:o.cap,bt:o.bt,boxes:0,qty:0,dates:new Set()});
+    a.boxes+=o.cap?o.qty/o.cap:o.box;a.qty+=o.qty;a.dates.add(md(o.date));}
+  return Object.values(m).map(a=>({...a,dates:[...a.dates].join('・')}));
+}
+const PEND={csv:null,pdf:null};
+async function handleFiles(fs){
+  for(const f of fs){try{const buf=await f.arrayBuffer();
+    if(String.fromCharCode(...new Uint8Array(buf.slice(0,5)))==='%PDF-')PEND.pdf=await parsePdf(buf,f.name);else PEND.csv=parseCsv(buf,f.name);
+  }catch(e){showWarn(f.name+'：'+e.message);}}
+  const src=PEND.csv||PEND.pdf;if(!src)return;
+  let w='';
+  if(PEND.csv&&PEND.pdf){const k=o=>[o.kubun,o.se,basePn(o.pn),o.cap,o.qty,o.date].join('|');const a=PEND.csv.rows.map(k).sort(),b=PEND.pdf.rows.map(k).sort();
+    if(a.join('\n')!==b.join('\n'))w=`CSV（${a.length}件）とPDF（${b.length}件）の内容が一致しません。CSVの内容を使います。`;else w='CSVとPDFの内容は一致しました。';}
+  const id=src.file.replace(/\.(csv|pdf)$/i,'').replace(/PRN$/i,'');
+  S.orders[id]={id,file:src.file,rows:stack(src.rows),loaded:Date.now()};S.batch=id;save();
+  showWarn(w);render();pushOrders(id);
+}
+const showWarn=t=>{$('warn').innerHTML=t?`<div class="card ${/一致しません/.test(t)?'red':'ok'}" style="margin:6px 0">${esc(t)}</div>`:'';};
+
+/* ===== QR解析：3種類 ===== */
+function parseQr(raw){
+  const s=String(raw).replace(/[\r\n]+$/,'');
+  const PN='[0-9A-Z]{5}-[0-9A-Z]{5}-\\d{2}';
+  if(/^TP/.test(s)){ // ①かんばん（固定長）：品番の後ろに 通番5桁・日付8桁・便2桁・1・背番4桁・収容数5桁
+    const m=s.match(new RegExp('('+PN+')[\\s\\S]*?(\\d{5})(\\d{8})(\\d{2})\\d\\s(\\d{4})(\\d{5})'));
+    if(m)return {type:'TP',pn:m[1],se:m[5],qty:+m[6],raw:s};
+  }
+  if(/^\[\)>/.test(s)){ // ②現品票（ANSI）：P背番 P品番 Q数量 2 P017…
+    const m=s.match(new RegExp('P(\\d{4})P('+PN+')Q(\\d+)2P\\d+K'));
+    if(m)return {type:'ANSI',pn:m[2],se:m[1],qty:+m[3],raw:s};
+  }
+  if(/^SIMPR/.test(s)){ // ③購入かんばん：報告書にない品番。数量は読み方が未確定なので手入力
+    const m=s.match(new RegExp('('+PN+')'));
+    if(m)return {type:'購入',pn:m[1],se:'',qty:0,raw:s};
+  }
+  return null;
+}
+
+/* ===== 集計（入荷を正とし、出荷を減数） ===== */
+function cur(){return S.orders[S.batch]||null;}
+function totals(){
+  const O=cur(),items={},live=S.scans.filter(x=>!x.void&&x.batch===S.batch);
+  const key=x=>x.se||('PN:'+basePn(x.pn));
+  (O?O.rows:[]).forEach(r=>items[r.se]={se:r.se,pn:r.pn,cap:r.cap,ord:r.boxes,ordQ:r.qty,inB:0,inQ:0,outB:0,outQ:0,ng:[],listed:true,dates:r.dates});
+  const byPn={};Object.values(items).forEach(i=>byPn[basePn(i.pn)]=i);
+  for(const x of live){let it=items[x.se]||byPn[basePn(x.pn)];
+    if(!it){const k=key(x);it=items[k]=items[k]||{se:x.se,pn:x.pn,cap:x.qty,ord:0,ordQ:0,inB:0,inQ:0,outB:0,outQ:0,ng:[],listed:false};}
+    if(x.mode==='in'){it.inB++;it.inQ+=x.qty;}else{it.outB++;it.outQ+=x.qty;}
+    if(x.ng&&!it.ng.includes(x.ng))it.ng.push(x.ng);}
+  Object.values(items).forEach(it=>{it.remB=it.inB-it.outB;it.remQ=it.inQ-it.outQ;
+    if(!it.listed)it.ng.push('報告書にない品番');
+    if(it.outB&&!it.inB)it.ng.push('未入荷のまま出荷');
+    if(it.remQ<0)it.ng.push('出荷超過');
+    it.diff=(it.listed&&it.inB)?it.inQ-it.ordQ:0;});
+  return Object.values(items);
+}
+function state(it){
+  if(/超過|未入荷のまま|品番違い/.test(it.ng.join()))return ['ng','異常：'+it.ng.join('・')];
+  if(!it.listed)return ['warn','報告書にない品番'];
+  if(!it.inB)return ['wait','入荷待ち（発注'+fmt(it.ord)+'箱）'];
+  if(it.remQ===0&&it.outB)return ['done','出荷完了'];
+  const d=it.diff?`（発注比${it.diff>0?'+':''}${it.diff}個）`:'';
+  return [it.diff?'warn':'','出荷待ち'+d];
+}
+const fmt=v=>Math.round(v*100)/100;
+
+/* ===== 画面 ===== */
+function render(){
+  const sel=$('batch');sel.innerHTML=Object.values(S.orders).sort((a,b)=>b.loaded-a.loaded).map(o=>`<option value="${esc(o.id)}"${o.id===S.batch?' selected':''}>${esc(o.id)}</option>`).join('')||'<option>（未読込）</option>';
+  document.body.className=mode;$('mIn').classList.toggle('on',mode==='in');$('mOut').classList.toggle('on',mode==='out');
+  $('scan').placeholder=(mode==='in'?'入荷':'出荷')+'モード：ここにQRを読み取り';
+  const T=totals();
+  const sum=(k)=>T.reduce((a,i)=>a+i[k],0);
+  const ngN=T.filter(i=>state(i)[0]==='ng').length, doneN=T.filter(i=>state(i)[0]==='done').length;
+  $('cards').innerHTML=`<div class="card"><div class="k">発注（箱）</div><div class="v">${fmt(sum('ord'))}</div></div>
+   <div class="card"><div class="k">入荷（箱／個）</div><div class="v">${sum('inB')}／${sum('inQ').toLocaleString()}</div></div>
+   <div class="card"><div class="k">出荷（箱／個）</div><div class="v">${sum('outB')}／${sum('outQ').toLocaleString()}</div></div>
+   <div class="card"><div class="k">残り（箱／個）</div><div class="v">${sum('remB')}／${sum('remQ').toLocaleString()}</div></div>
+   <div class="card ok"><div class="k">出荷完了品番</div><div class="v">${doneN}／${T.length}</div></div>
+   <div class="card ${ngN?'red':''}"><div class="k">異常品番</div><div class="v">${ngN}</div></div>`;
+  const q=$('q').value.trim().toUpperCase(),f=$('flt').value,ord={ng:0,warn:1,'':2,wait:3,done:4};
+  let L=T.map(i=>({i,s:state(i)})).filter(x=>!q||(x.i.se+x.i.pn).toUpperCase().includes(q)).filter(x=>f!=='ng'||x.s[0]==='ng');
+  if(f==='todo')L.sort((a,b)=>(ord[a.s[0]]-ord[b.s[0]])||String(a.i.se).localeCompare(b.i.se));else L.sort((a,b)=>String(a.i.se).localeCompare(b.i.se));
+  $('tbl').innerHTML=`<tr><th class="l">背番</th><th class="l">品番</th><th>収容数</th><th>発注(箱)</th><th>入荷(箱)</th><th>入荷(個)</th><th>出荷(箱)</th><th>出荷(個)</th><th>残(箱)</th><th>残(個)</th><th class="l">状態</th></tr>`+
+   L.map(({i,s})=>`<tr class="${s[0]}"><td class="l">${esc(i.se)}</td><td class="l">${esc(i.pn)}</td><td>${i.cap||''}</td><td>${fmt(i.ord)}</td><td>${i.inB}</td><td>${i.inQ.toLocaleString()}</td><td>${i.outB}</td><td>${i.outQ.toLocaleString()}</td><td class="rem">${i.remB}</td><td class="rem">${i.remQ.toLocaleString()}</td><td class="st">${esc(s[1])}</td></tr>`).join('')||'<tr><td>報告書を読み込んでください</td></tr>';
+  const H=S.scans.filter(x=>x.batch===S.batch).sort((a,b)=>b.ts-a.ts).slice(0,30);
+  $('hist').innerHTML=`<tr><th class="l">時刻</th><th>区分</th><th>QR</th><th class="l">背番</th><th class="l">品番</th><th>数量(個)</th><th class="l">端末</th><th class="l">異常</th><th></th></tr>`+
+   H.map(x=>`<tr style="${x.void?'text-decoration:line-through;color:#999':''}" class="${x.ng?'warn':''}"><td class="l">${new Date(x.ts).toLocaleTimeString('ja-JP')}</td><td>${x.mode==='in'?'入荷':'出荷'}</td><td>${esc(x.type)}</td><td class="l">${esc(x.se)}</td><td class="l">${esc(x.pn)}</td>
+   <td><a href="#" data-q="${x.id}" style="font-weight:800">${x.qty}</a></td><td class="l">${esc(x.device)}</td><td class="l">${esc(x.ng)}</td><td>${x.void?`<button class="sm" data-u="${x.id}">戻す</button>`:`<button class="sm" data-v="${x.id}">取消</button>`}</td></tr>`).join('');
+  $('sync').textContent=S.url?(navigator.onLine?(unsynced()?`送信待ち ${unsynced()}件`:'同期OK'):`オフライン（送信待ち ${unsynced()}件）`):'この端末のみ';
+  $('sync').className=S.url?(navigator.onLine&&!unsynced()?'ok':'off'):'off';
+}
+const unsynced=()=>S.scans.filter(x=>!x.synced).length;
+function result(cls,big,msg){const r=$('result');r.className=cls;r.innerHTML=`<div class="big">${big}</div><div class="msg">${msg}</div>`;beep(cls==='ng'?'ng':cls==='warn'?'warn':'ok');}
+
+/* ===== 読取処理 ===== */
+function onScan(raw){
+  raw=raw.trim();if(!raw)return;
+  if(!cur()){result('ng','報告書が未読込','先に出荷数報告書（CSV/PDF）を読み込んでください');return;}
+  const p=parseQr(raw);
+  if(!p){result('ng','読めないQR','3種類（TP・現品票・購入）以外です。もう一度読み取ってください');return;}
+  if(S.scans.some(x=>!x.void&&x.batch===S.batch&&x.mode===mode&&x.raw===p.raw)){result('ng','二重読み取り','同じQRを'+(mode==='in'?'入荷':'出荷')+'で既に読んでいます（数えていません）');return;}
+  const O=cur();let r=O.rows.find(x=>x.se===p.se)||O.rows.find(x=>basePn(x.pn)===basePn(p.pn));
+  const ngs=[];
+  if(!r)ngs.push('報告書にない品番');
+  else{if(basePn(r.pn)!==basePn(p.pn))ngs.push('品番違い(報告書'+r.pn+')');
+    if(p.qty&&r.cap&&p.qty!==r.cap)ngs.push('収容数違い(報告書'+r.cap+')');}
+  let qty=p.qty;
+  if(p.type==='購入'){const v=prompt('購入かんばん：数量（個）を入力してください',''); if(v===null)return; qty=num(v);}
+  const rec={id:uid(),batch:S.batch,ts:Date.now(),mode,type:p.type,se:r?r.se:p.se,pn:p.pn,qty,device:S.device||'端末',ng:ngs.join('・'),void:false,updated:Date.now(),raw:p.raw,synced:false};
+  S.scans.push(rec);save();
+  const it=totals().find(i=>i.se===rec.se||(!rec.se&&basePn(i.pn)===basePn(rec.pn)));
+  let cls='ok',msg;
+  if(mode==='in'){msg=`入荷 ${it.inB}箱目／発注${fmt(it.ord)}箱　入荷計${it.inQ.toLocaleString()}個`;
+    if(it.ord&&it.inB>it.ord){ngs.push('発注より多い');cls='warn';}}
+  else{msg=`あと ${it.remB}箱（${it.remQ.toLocaleString()}個）`;
+    if(!it.inB){cls='ng';ngs.push('未入荷のまま出荷');}else if(it.remQ<0){cls='ng';ngs.push('出荷超過');}
+    else if(it.remQ===0){msg='✔ 出荷完了　'+msg;}
+    else if(it.remB>0&&qty!==it.cap&&it.cap){cls='warn';msg+='　※端数：数量を確認';}}
+  if(ngs.length&&cls==='ok')cls='warn';
+  if(/品番違い|未入荷のまま|超過/.test(ngs.join()))cls='ng';
+  result(cls,`${esc(rec.se)}　${esc(rec.pn)}　${qty}個`,esc(msg)+(ngs.length?'<br>⚠ '+esc(ngs.join('・')):''));
+  render();push();
+}
+
+/* ===== 共有（GAS）：端末に貯めて、つながったら自動送信 ===== */
+async function gas(body){
+  const r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:S.token,...body})});
+  const j=await r.json();if(j.error)throw new Error(j.error);return j;
+}
+let busy=false;
+async function push(){
+  if(!S.url||busy||!navigator.onLine)return;busy=true;
+  try{const list=S.scans.filter(x=>!x.synced);
+    if(list.length){await gas({action:'upsert',scans:list.map(({synced,...r})=>r)});list.forEach(x=>{if(x.updated===list.find(y=>y.id===x.id).updated)x.synced=true;});save();}
+  }catch(e){console.warn(e);}busy=false;render();
+}
+async function pushOrders(id){if(!S.url||!navigator.onLine)return;try{await gas({action:'setOrders',batch:id,order:S.orders[id]});}catch(e){console.warn(e);}}
+async function pull(){
+  if(!S.url||!navigator.onLine)return;
+  try{await push();const j=await gas({action:'state',batch:S.batch});
+    for(const o of j.orders||[]){if(!S.orders[o.id]||S.orders[o.id].loaded<o.loaded)S.orders[o.id]=o;}
+    if(!S.batch&&j.latest)S.batch=j.latest;
+    for(const s of j.scans||[]){const l=S.scans.find(x=>x.id===s.id);
+      if(!l)S.scans.push({...s,synced:true});else if(l.synced&&s.updated>l.updated)Object.assign(l,s,{synced:true});}
+    save();render();
+  }catch(e){$('sync').textContent='接続エラー';$('sync').className='ng';}
+}
+
+/* ===== 操作 ===== */
+$('mIn').onclick=()=>{mode='in';render();$('scan').focus();};
+$('mOut').onclick=()=>{mode='out';render();$('scan').focus();};
+$('scan').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=e.target.value;e.target.value='';onScan(v);}});
+document.addEventListener('click',e=>{if(!/INPUT|SELECT|BUTTON|A|DIALOG/.test(e.target.tagName)&&!$('dlg').open)$('scan').focus();});
+$('bLoad').onclick=()=>$('file').click();$('drop').onclick=()=>$('file').click();
+$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';handleFiles(fs);};
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
+document.addEventListener('drop',e=>{const fs=[...e.dataTransfer.files];if(fs.length)handleFiles(fs);});
+$('batch').onchange=e=>{S.batch=e.target.value;save();render();};$('flt').onchange=render;$('q').oninput=render;
+$('hist').addEventListener('click',e=>{const t=e.target,q=t.dataset.q,v=t.dataset.v,u=t.dataset.u;const f=id=>S.scans.find(x=>x.id===id);
+  if(q){e.preventDefault();const x=f(q),n=prompt('数量（個）を書き換え（端数の出荷など）',x.qty);if(n===null||isNaN(+n))return;x.qty=+n;x.updated=Date.now();x.synced=false;}
+  else if(v){f(v).void=true;f(v).updated=Date.now();f(v).synced=false;}else if(u){f(u).void=false;f(u).updated=Date.now();f(u).synced=false;}else return;
+  save();render();push();});
+$('bCsv').onclick=()=>{const T=totals();const h='背番,品番,収容数,発注箱,入荷箱,入荷個,出荷箱,出荷個,残箱,残個,状態\n';
+  const b=new Blob(['﻿'+h+T.map(i=>[i.se,i.pn,i.cap,fmt(i.ord),i.inB,i.inQ,i.outB,i.outQ,i.remB,i.remQ,state(i)[1]].join(',')).join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`差異_${S.batch}.csv`;a.click();};
+$('bSet').onclick=()=>{$('sDev').value=S.device;$('sUrl').value=S.url;$('sTok').value=S.token;$('dlg').showModal();};
+$('sCancel').onclick=()=>$('dlg').close();
+$('sOk').onclick=()=>{S.device=$('sDev').value.trim();S.url=$('sUrl').value.trim();S.token=$('sTok').value.trim();save();$('dlg').close();pull();render();};
+addEventListener('online',()=>{pull();});addEventListener('offline',render);
+setInterval(pull,POLL_MS);
+if(!S.device)setTimeout(()=>$('bSet').click(),300);
+render();$('scan').focus();pull();
+</script>
+</body>
+</html>
