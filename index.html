@@ -39,7 +39,8 @@ body.out #scan{border-color:var(--out)}
 #drop.over{background:#eaf2ff}
 table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
 th,td{border:1px solid var(--line);padding:4px 6px;text-align:right;white-space:nowrap}
-th{background:#e4e9f0;position:sticky;top:50px}
+th{background:#e4e9f0;position:sticky;top:0;z-index:2}
+.scr{overflow:auto;max-height:62vh;border:1px solid var(--line)}
 td.l,th.l{text-align:left}
 tr.ng td{background:#fdecec}tr.warn td{background:#fff6e0}tr.done td{background:#e8f6ee;color:#555}tr.wait td{color:#888}
 td.st{text-align:left;font-weight:700}
@@ -54,7 +55,7 @@ dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);bo
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-03</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-03b</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -73,9 +74,9 @@ dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);bo
   <div id="drop">出荷数報告書の <b>CSV／PDF</b> をここにドラッグ＆ドロップ（両方入れると内容も突き合わせます）</div>
   <div id="warn"></div>
   <h2>品番別 山積み（入荷を正として、出荷を減数管理）</h2>
-  <div style="overflow-x:auto"><table id="tbl"></table></div>
+  <div class="scr"><table id="tbl"></table></div>
   <h2>読取履歴（最新30件・数量はタップで書き換え）</h2>
-  <div style="overflow-x:auto"><table id="hist" class="hist"></table></div>
+  <div class="scr" style="max-height:40vh"><table id="hist" class="hist"></table></div>
 </main>
 <dialog id="dlg">
   <b>設定</b>
