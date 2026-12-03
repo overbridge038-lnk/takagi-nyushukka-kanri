@@ -55,11 +55,26 @@ h2{font-size:15px;margin:16px 0 6px}
 dialog{border:none;border-radius:12px;padding:16px;max-width:520px;width:92%}
 dialog label{display:block;margin:8px 0 2px;font-weight:700}
 dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px}
+/* 区分の色：入荷＝青、出荷＝オレンジ（文字を読まなくても区別できる） */
+td.kin{color:var(--in);font-weight:800}td.kout{color:var(--out);font-weight:800}
+/* 履歴の検索 */
+.hbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.hbar input{font-size:20px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;width:260px}
+.hbar button{font-size:18px;padding:8px 18px}
+a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-weight:800;border:2px solid #9fb3cf;border-radius:8px;background:#f2f6fc;text-decoration:none;color:#123}
+/* 数量の入力画面：年配の方でも見える大きさ */
+#qdlg{max-width:560px;padding:22px}
+#qdlg .t{font-size:22px;font-weight:800}
+#qdlg .i{font-size:20px;margin:8px 0;line-height:1.5}
+#qdlg input{font-size:56px;font-weight:800;text-align:center;padding:10px;border:4px solid var(--in);border-radius:12px;margin:8px 0}
+#qdlg .e{color:var(--ng);font-size:20px;font-weight:800;min-height:28px}
+#qdlg .bt{display:flex;gap:12px;margin-top:10px}
+#qdlg .bt button{flex:1;font-size:26px;padding:16px}
 </style>
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-03f</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-03g</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -80,8 +95,16 @@ dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);bo
   <h2>品番別 山積み（入荷を正として、出荷を減数管理）</h2>
   <div class="scr"><table id="tbl"></table></div>
   <h2>読取履歴（最新30件・数量はタップで書き換え）</h2>
+  <div class="hbar"><input id="hq" placeholder="背番・品番で検索" autocomplete="off"><button id="hGo">🔍 検索</button><button id="hClr" style="background:#777">クリア</button><span id="hInfo" style="font-size:17px;font-weight:700"></span></div>
   <div class="scr" style="max-height:40vh"><table id="hist" class="hist"></table></div>
 </main>
+<dialog id="qdlg">
+  <div class="t" id="qT">数量（個）</div>
+  <div class="i" id="qI"></div>
+  <input id="qV" type="number" inputmode="numeric" min="0" step="1">
+  <div class="e" id="qE"></div>
+  <div class="bt"><button id="qOk" style="background:var(--ok);border-color:var(--ok)">決定</button><button id="qNo" style="background:#777">やめる</button></div>
+</dialog>
 <dialog id="dlg">
   <b>設定</b>
   <label>端末名（例：タブレット1）</label><input id="sDev">
@@ -102,6 +125,7 @@ const SHIP_DAYS=2;                 // 出荷日＝入荷日（CSVのM列）か�
 let S=JSON.parse(localStorage.getItem(STORE)||'null')||{device:'',url:'',token:'',batch:'',orders:{},scans:[]};
 S.hol=S.hol||'';S.work=S.work||'';
 let mode='in';
+let hq='';                         // 履歴の検索語
 const $=id=>document.getElementById(id);
 const save=()=>{try{localStorage.setItem(STORE,JSON.stringify(S));}catch(e){}};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -263,10 +287,15 @@ function render(){
   if(f==='todo')L.sort((a,b)=>(ord[a.s[0]]-ord[b.s[0]])||String(a.i.se).localeCompare(b.i.se));else L.sort((a,b)=>String(a.i.se).localeCompare(b.i.se));
   $('tbl').innerHTML=`<tr><th class="l">背番</th><th class="l">品番</th><th>収容数</th><th>発注(箱)</th><th>入荷(箱)</th><th>入荷(個)</th><th>出荷(箱)</th><th>出荷(個)</th><th>残(箱)</th><th>残(個)</th><th class="l">状態</th></tr>`+
    L.map(({i,s})=>`<tr class="${s[0]}"><td class="l">${esc(i.se)}</td><td class="l">${esc(i.pn)}</td><td>${i.cap||''}</td><td>${fmt(i.ord)}</td><td>${i.inB}</td><td>${i.inQ.toLocaleString()}</td><td>${i.outB}</td><td>${i.outQ.toLocaleString()}</td><td class="rem">${i.remB}</td><td class="rem">${i.remQ.toLocaleString()}</td><td class="st">${esc(s[1])}</td></tr>`).join('')||'<tr><td>報告書を読み込んでください</td></tr>';
-  const H=S.scans.filter(x=>x.batch===S.batch).sort((a,b)=>b.ts-a.ts).slice(0,30);
+  // 検索中は該当する全件、ふだんは最新30件
+  const hw=hq.toUpperCase().replace(/[-\s]/g,'');
+  let H=S.scans.filter(x=>x.batch===S.batch).sort((a,b)=>b.ts-a.ts);
+  if(hw)H=H.filter(x=>(String(x.se)+' '+String(x.pn).replace(/-/g,'')).toUpperCase().includes(hw));
+  $('hInfo').textContent=hw?`「${hq}」の検索結果：${H.length}件（入荷${H.filter(x=>x.mode==='in'&&!x.void).length}・出荷${H.filter(x=>x.mode==='out'&&!x.void).length}）`:'';
+  if(!hw)H=H.slice(0,30);
   $('hist').innerHTML=`<tr><th class="l">時刻</th><th>区分</th><th>QR</th><th class="l">背番</th><th class="l">品番</th><th>数量(個)</th><th class="l">端末</th><th class="l">異常</th><th></th></tr>`+
-   H.map(x=>`<tr style="${x.void?'text-decoration:line-through;color:#999':''}" class="${x.ng?'warn':''}"><td class="l">${new Date(x.ts).toLocaleTimeString('ja-JP')}</td><td>${x.mode==='in'?'入荷':'出荷'}</td><td>${esc(x.type)}</td><td class="l">${esc(x.se)}</td><td class="l">${esc(x.pn)}</td>
-   <td><a href="#" data-q="${x.id}" style="font-weight:800">${x.qty}</a></td><td class="l">${esc(x.device)}</td><td class="l">${esc(x.ng)}</td><td>${x.void?`<button class="sm" data-u="${x.id}">戻す</button>`:`<button class="sm" data-v="${x.id}">取消</button>`}</td></tr>`).join('');
+   (H.length?'':`<tr><td class="l" colspan="9">${hw?'見つかりません':'まだ読取がありません'}</td></tr>`)+H.map(x=>`<tr style="${x.void?'text-decoration:line-through;color:#999':''}" class="${x.ng?'warn':''}"><td class="l">${new Date(x.ts).toLocaleTimeString('ja-JP')}</td><td class="${x.mode==='in'?'kin':'kout'}">${x.mode==='in'?'入荷':'出荷'}</td><td>${esc(x.type)}</td><td class="l">${esc(x.se)}</td><td class="l">${esc(x.pn)}</td>
+   <td><a href="#" class="qty" data-q="${x.id}">${x.qty}</a></td><td class="l">${esc(x.device)}</td><td class="l">${esc(x.ng)}</td><td>${x.void?`<button class="sm" data-u="${x.id}">戻す</button>`:`<button class="sm" data-v="${x.id}">取消</button>`}</td></tr>`).join('');
   // 表示は「最後の通信の結果」で決める（通信の途中で同期OKに戻さない＝チカチカ防止）
   const n=unsynced(),pend=n?`（送信待ち ${n}件）`:'';
   if(!S.url){$('sync').textContent='この端末のみ';$('sync').className='off';}
@@ -278,8 +307,17 @@ function render(){
 const unsynced=()=>S.scans.filter(x=>!x.synced).length;
 function result(cls,big,msg){const r=$('result');r.className=cls;r.innerHTML=`<div class="big">${big}</div><div class="msg">${msg}</div>`;beep(cls==='ng'?'ng':cls==='warn'?'warn':'ok');}
 
+/* ===== 数量の入力（大きな画面）：0以上の整数だけ受け付ける＝ポカヨケ ===== */
+function askQty(title,info,val){return new Promise(res=>{
+  const d=$('qdlg');$('qT').textContent=title;$('qI').innerHTML=info;$('qV').value=val??'';$('qE').textContent='';
+  const done=v=>{d.close();$('qOk').onclick=$('qNo').onclick=$('qV').onkeydown=d.oncancel=null;res(v);};
+  const ok=()=>{const t=$('qV').value.trim();if(!/^\d+$/.test(t)){$('qE').textContent='0以上の数字を入れてください';$('qV').focus();return;}done(+t);};
+  $('qOk').onclick=ok;$('qNo').onclick=()=>done(null);d.oncancel=e=>{e.preventDefault();done(null);};
+  $('qV').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok();}};
+  d.showModal();setTimeout(()=>{$('qV').focus();$('qV').select();},50);});}
+
 /* ===== 読取処理 ===== */
-function onScan(raw){
+async function onScan(raw){
   raw=raw.trim();if(!raw)return;
   if(!cur()){result('ng','報告書が未読込','先に出荷数報告書（CSV/PDF）を読み込んでください');return;}
   const p=parseQr(raw);
@@ -291,7 +329,7 @@ function onScan(raw){
   else{if(basePn(r.pn)!==basePn(p.pn))ngs.push('品番違い(報告書'+r.pn+')');
     if(p.qty&&r.cap&&p.qty!==r.cap)ngs.push('収容数違い(報告書'+r.cap+')');}
   let qty=p.qty;
-  if(p.type==='購入'){const v=prompt('購入かんばん：数量（個）を入力してください',''); if(v===null)return; qty=num(v);}
+  if(p.type==='購入'){const v=await askQty('購入かんばん：数量（個）',`品番 <b>${esc(p.pn)}</b>`,'');if(v===null){$('scan').focus();return;}qty=v;}
   const rec={id:uid(),batch:S.batch,ts:Date.now(),mode,type:p.type,se:r?r.se:p.se,pn:p.pn,qty,device:S.device||'端末',ng:ngs.join('・'),void:false,updated:Date.now(),raw:p.raw,synced:false};
   S.scans.push(rec);save();
   const it=totals().find(i=>i.se===rec.se||(!rec.se&&basePn(i.pn)===basePn(rec.pn)));
@@ -347,15 +385,21 @@ async function pull(){
 $('mIn').onclick=()=>{mode='in';render();$('scan').focus();};
 $('mOut').onclick=()=>{mode='out';render();$('scan').focus();};
 $('scan').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=e.target.value;e.target.value='';onScan(v);}});
-document.addEventListener('click',e=>{if(!/INPUT|SELECT|BUTTON|A|DIALOG/.test(e.target.tagName)&&!$('dlg').open)$('scan').focus();});
+document.addEventListener('click',e=>{if(!/INPUT|SELECT|BUTTON|A|DIALOG/.test(e.target.tagName)&&!document.querySelector('dialog[open]'))$('scan').focus();});
 $('bLoad').onclick=()=>$('file').click();$('drop').onclick=()=>$('file').click();
 $('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';handleFiles(fs);};
 ['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
 ['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
 document.addEventListener('drop',e=>{const fs=[...e.dataTransfer.files];if(fs.length)handleFiles(fs);});
+
+const hSearch=()=>{hq=$('hq').value.trim();render();};
+$('hGo').onclick=hSearch;$('hq').addEventListener('keydown',e=>{if(e.key==='Enter')hSearch();});
+$('hClr').onclick=()=>{$('hq').value='';hq='';render();$('scan').focus();};
 $('batch').onchange=e=>{S.batch=e.target.value;save();render();};$('flt').onchange=render;$('q').oninput=render;
 $('hist').addEventListener('click',e=>{const t=e.target,q=t.dataset.q,v=t.dataset.v,u=t.dataset.u;const f=id=>S.scans.find(x=>x.id===id);
-  if(q){e.preventDefault();const x=f(q),n=prompt('数量（個）を書き換え（端数の出荷など）',x.qty);if(n===null||isNaN(+n))return;x.qty=+n;x.updated=Date.now();x.synced=false;}
+  if(q){e.preventDefault();const x=f(q);
+    askQty('数量（個）を書き換え',`${x.mode==='in'?'<b style="color:var(--in)">入荷</b>':'<b style="color:var(--out)">出荷</b>'}　背番 <b>${esc(x.se)}</b><br>品番 <b>${esc(x.pn)}</b><br>今の数量：<b>${x.qty}個</b>（端数の出荷など）`,x.qty)
+      .then(n=>{if(n!==null&&n!==x.qty){x.qty=n;x.updated=Date.now();x.synced=false;save();render();push();}$('scan').focus();});return;}
   else if(v){f(v).void=true;f(v).updated=Date.now();f(v).synced=false;}else if(u){f(u).void=false;f(u).updated=Date.now();f(u).synced=false;}else return;
   save();render();push();});
 $('bCsv').onclick=()=>{const T=totals();const h='背番,品番,収容数,発注箱,入荷箱,入荷個,出荷箱,出荷個,残箱,残個,状態\n';
