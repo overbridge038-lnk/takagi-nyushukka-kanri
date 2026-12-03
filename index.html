@@ -55,6 +55,42 @@ h2{font-size:15px;margin:16px 0 6px}
 dialog{border:none;border-radius:12px;padding:16px;max-width:520px;width:92%}
 dialog label{display:block;margin:8px 0 2px;font-weight:700}
 dialog input{width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px}
+/* カレンダー（報告書を日にちで選ぶ） */
+#cdlg{max-width:620px;padding:18px}
+#cdlg .cm{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+#cdlg .cm b{flex:1;text-align:center;font-size:22px}
+#cdlg .cm button{font-size:20px;padding:8px 16px}
+.cg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cg .w{text-align:center;font-weight:700;font-size:15px;color:var(--sub)}
+.cg .d{min-height:62px;border:1px solid var(--line);border-radius:8px;padding:3px;background:#fff;cursor:pointer;font-size:18px;font-weight:700}
+.cg .d.off{background:#eceff3;color:#999}            /* トヨタカレンダーの休日 */
+.cg .d.today{outline:3px solid #14263f}
+.cg .d.sel{background:#fff4c2}
+.cg .d i{display:inline-block;font-style:normal;font-size:12px;color:#fff;border-radius:4px;padding:0 4px;margin:1px}
+.cg .d i.a{background:var(--in)}.cg .d i.s{background:var(--out)}
+#cList{margin-top:10px}#cList button{display:block;width:100%;text-align:left;font-size:18px;margin:6px 0;background:#fff;color:var(--ink);border:2px solid var(--in)}
+#bCal{font-size:16px;padding:6px 12px;background:#fff;color:var(--ink);border:2px solid var(--in)}
+.bar .act{background:#0a5c2e;border-color:#0a5c2e}
+#print{display:none}
+@media print{
+  @page{size:A4 portrait;margin:8mm 10mm}
+  body{background:#fff;font-size:10pt}
+  body>header,body>main,dialog{display:none!important}
+  #print{display:block}
+  #print h1{font-size:15pt;margin:0 0 4px}
+  #print .ph{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:6px}
+  #print .ship{font-size:20pt;font-weight:800}
+  #print .sm{font-size:9pt}
+  #print table.sum{width:auto;margin:4px 0 8px}#print table.sum td,#print table.sum th{padding:2px 8px;font-size:10pt}
+  #print table{font-size:8.8pt;page-break-inside:auto}
+  #print th,#print td{padding:1px 4px;line-height:1.25;border:1px solid #888}
+  #print tr.wait td{color:#000}
+  #print th{position:static;background:#e4e9f0}
+  #print thead{display:table-header-group}
+  #print tr{page-break-inside:avoid}
+  #print tr.ng td{background:#fdecec}#print tr.warn td{background:#fff6e0}#print tr.done td{background:#e8f6ee}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 /* 区分の色：入荷＝青、出荷＝オレンジ（文字を読まなくても区別できる） */
 td.kin{color:var(--in);font-weight:800}td.kout{color:var(--out);font-weight:800}
 /* 履歴の検索 */
@@ -74,7 +110,7 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-03h</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-03i</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -87,10 +123,11 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
   <input id="scan" autocomplete="off" placeholder="ここにQRを読み取り（入荷モード）">
   <div id="result"><div class="msg dim">モードを確認して、QRを読み取ってください</div></div>
   <div class="cards" id="cards"></div>
-  <div class="bar"><span>報告書：</span><select id="batch"></select>
+  <div class="bar"><span>報告書：</span><select id="batch"></select><button id="bCal">📅 カレンダー</button>
     <span>表示：</span><select id="flt"><option value="all">全部</option><option value="ng">異常のみ</option></select>
     <span>並び：</span><select id="srt"><option value="st">未完了・異常を上に</option><option value="se">背番順</option><option value="pn">品番順</option><option value="ord">発注数の多い順</option></select>
-    <input id="q" placeholder="背番・品番で絞り込み" size="16"></div>
+    <input id="q" placeholder="背番・品番で絞り込み" size="16">
+    <button id="bXlsx" class="act">📊 EXCEL出力</button><button id="bPrint" class="act">🖨 印刷（A4縦）</button></div>
   <div id="drop">出荷数報告書の <b>CSV／PDF</b> をここにドラッグ＆ドロップ（両方入れると内容も突き合わせます）</div>
   <div id="warn"></div>
   <h2>品番別 山積み（入荷を正として、出荷を減数管理）</h2>
@@ -99,6 +136,15 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
   <div class="hbar"><input id="hq" placeholder="背番・品番で検索" autocomplete="off"><button id="hGo">🔍 検索</button><button id="hClr" style="background:#777">クリア</button><span id="hInfo" style="font-size:17px;font-weight:700"></span></div>
   <div class="scr" style="max-height:40vh"><table id="hist" class="hist"></table></div>
 </main>
+<dialog id="cdlg">
+  <div class="cm"><button id="cPrev">◀</button><b id="cTitle"></b><button id="cNext">▶</button></div>
+  <div class="dim" style="margin-bottom:6px"><i style="font-style:normal;background:var(--in);color:#fff;border-radius:4px;padding:0 4px">入</i> 入荷日の報告書　
+    <i style="font-style:normal;background:var(--out);color:#fff;border-radius:4px;padding:0 4px">出</i> 出荷日の報告書　灰色＝休日（トヨタカレンダー）</div>
+  <div class="cg" id="cGrid"></div>
+  <div id="cList"></div>
+  <div style="margin-top:10px;text-align:right"><button id="cClose" style="background:#777;font-size:18px;padding:10px 20px">閉じる</button></div>
+</dialog>
+<div id="print"></div>
 <dialog id="qdlg">
   <div class="t" id="qT">数量（個）</div>
   <div class="i" id="qI"></div>
@@ -262,9 +308,130 @@ function state(it){
 }
 const fmt=v=>Math.round(v*100)/100;
 
+/* ===== 表の行：画面の並び順で。all=true は絞り込みなし（EXCEL・印刷用＝全品番） ===== */
+function viewRows(T,all){
+  const q=$('q').value.trim().toUpperCase(),f=$('flt').value,ord={ng:0,warn:1,'':2,wait:3,done:4};
+  let L=T.map(i=>({i,s:state(i)}));
+  if(!all)L=L.filter(x=>!q||(x.i.se+x.i.pn).toUpperCase().includes(q)).filter(x=>f!=='ng'||x.s[0]==='ng');
+  // 並び替え（選んだ並びは端末に保存）。同じ値どうしは背番順
+  const bySe=(a,b)=>String(a.i.se).localeCompare(String(b.i.se),'ja',{numeric:true});
+  const cmp={st:(a,b)=>ord[a.s[0]]-ord[b.s[0]],se:()=>0,pn:(a,b)=>String(a.i.pn).localeCompare(String(b.i.pn)),ord:(a,b)=>b.i.ord-a.i.ord}[S.sort||'st']||(()=>0);
+  return L.sort((a,b)=>cmp(a,b)||bySe(a,b));
+}
+const COLS_OUT=['背番','品番','収容数','発注(箱)','入荷(箱)','入荷(個)','出荷(箱)','出荷(個)','残(箱)','残(個)','状態'];
+const rowVals=({i,s})=>[i.se,i.pn,i.cap||'',fmt(i.ord),i.inB,i.inQ,i.outB,i.outQ,i.remB,i.remQ,s[1]];
+const SORT_NAME={st:'未完了・異常を上に',se:'背番順',pn:'品番順',ord:'発注数の多い順'};
+const nowStr=()=>new Date().toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+function sums(T){const sm=k=>T.reduce((a,i)=>a+i[k],0);return {ord:fmt(sm('ord')),inB:sm('inB'),inQ:sm('inQ'),outB:sm('outB'),outQ:sm('outQ'),remB:sm('remB'),remQ:sm('remQ'),
+  done:T.filter(i=>state(i)[0]==='done').length,ng:T.filter(i=>state(i)[0]==='ng').length,n:T.length};}
+
+/* ===== EXCEL出力（.xlsx を外部ライブラリなしで作る：無圧縮ZIP） ===== */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const [name,txt] of files){const n=enc.encode(name),d=enc.encode(txt),c=crc32(d);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,n.length,true);
+    parts.push(new Uint8Array(h.buffer),n,d);
+    const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,n.length,true);e.setUint32(42,off,true);
+    cen.push(new Uint8Array(e.buffer),n);off+=30+n.length+d.length;}
+  const cs=cen.reduce((a,b)=>a+b.length,0),z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cs,true);z.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(z.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}
+const xe=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
+function makeXlsx(){
+  const O=cur();if(!O){alert('報告書を読み込んでください');return;}
+  const T=totals(),L=viewRows(T,true),m=sums(T);
+  // スタイル番号：1見出し 2通常 3緑(出荷完了) 4黄(注意) 5赤(異常) 6表題 7太字
+  const st={done:3,warn:4,ng:5};
+  const col=i=>String.fromCharCode(65+i);
+  const cell=(r,c,v,s)=>typeof v==='number'?`<c r="${col(c)}${r}" s="${s}"><v>${v}</v></c>`:`<c r="${col(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+  const row=(r,vals,s,ht)=>`<row r="${r}"${ht?` ht="${ht}" customHeight="1"`:''}>${vals.map((v,c)=>v===''&&s===0?'':cell(r,c,v,Array.isArray(s)?s[c]:s)).join('')}</row>`;
+  const ship=O.ship?mdw(O.ship):'―';
+  const rows=[
+    row(1,['入出荷管理　品番別 山積み（入荷を正として、出荷を減数管理）'],6,24),
+    row(2,['報告書',O.id,'','出荷日',ship,'',O.base?'入荷日':'',O.base?mdw(O.base):'','','並び',SORT_NAME[S.sort||'st']],7),
+    row(3,['発注(箱)',m.ord,'入荷(箱/個)',`${m.inB}／${m.inQ.toLocaleString()}`,'出荷(箱/個)',`${m.outB}／${m.outQ.toLocaleString()}`,'残(箱/個)',`${m.remB}／${m.remQ.toLocaleString()}`,'出荷完了',`${m.done}／${m.n}`,`異常 ${m.ng}　出力 ${nowStr()}`],7),
+    row(4,COLS_OUT,1,20)];
+  L.forEach((x,k)=>{const v=rowVals(x);rows.push(row(5+k,v,st[x.s[0]]||2));});
+  const last=4+L.length,W=[8,18,8,9,9,9,9,9,8,9,30];
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:K${last}"/>
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${rows.join('')}</sheetData><autoFilter ref="A4:K${last}"/>
+<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="3"><font><sz val="11"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font><font><b/><sz val="11"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font><font><b/><sz val="14"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font></fonts>
+<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE4E9F0"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE8F6EE"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFFF6E0"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFDECEC"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+<xf numFmtId="3" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="3" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="3" fontId="1" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const book=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="山積み" sheetId="1" r:id="rId1"/></sheets>
+<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'山積み'!$A$4:$K$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">'山積み'!$4:$4</definedName></definedNames></workbook>`;
+  const blob=zip([
+    ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',book],
+    ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]]);
+  const d=new Date(),ds=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`山積み_${O.id}_${ds}.xlsx`;document.body.appendChild(a);a.click();a.remove();
+}
+
+/* ===== 印刷（A4縦）：見出し＋全品番。並びは画面と同じ。見出し行は毎ページ ===== */
+function printA4(){
+  const O=cur();if(!O){alert('報告書を読み込んでください');return;}
+  const T=totals(),L=viewRows(T,true),m=sums(T);
+  $('print').innerHTML=`<div class="ph"><div><h1>入出荷管理　品番別 山積み</h1>
+    <div>報告書 <b>${esc(O.id)}</b>${O.base?`　入荷日 <b>${mdw(O.base)}</b>`:''}　並び：${SORT_NAME[S.sort||'st']}</div></div>
+    <div style="text-align:right"><div class="sm">印刷 ${nowStr()}　${esc(document.querySelector('header small').textContent)}</div><div class="sm">出荷日</div><div class="ship">${O.ship?mdw(O.ship):'―'}</div></div></div>
+  <table class="sum"><tr><th>発注(箱)</th><th>入荷(箱／個)</th><th>出荷(箱／個)</th><th>残(箱／個)</th><th>出荷完了品番</th><th>異常品番</th></tr>
+    <tr><td>${m.ord}</td><td>${m.inB}／${m.inQ.toLocaleString()}</td><td>${m.outB}／${m.outQ.toLocaleString()}</td><td>${m.remB}／${m.remQ.toLocaleString()}</td><td>${m.done}／${m.n}</td><td>${m.ng}</td></tr></table>
+  <table><thead><tr>${COLS_OUT.map((h,k)=>`<th class="${k<2||k===10?'l':''}">${h}</th>`).join('')}</tr></thead><tbody>
+  ${L.map(x=>`<tr class="${x.s[0]}">${rowVals(x).map((v,k)=>`<td class="${k<2||k===10?'l':''}">${esc(typeof v==='number'?v.toLocaleString():v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  window.print();
+}
+
+/* ===== カレンダー：日にちから報告書を選ぶ（入＝入荷日、出＝出荷日） ===== */
+let calYM=null;
+function openCal(){const O=cur(),k=O&&(O.base||O.ship)||ymd(new Date());calYM=[+k.slice(0,4),+k.slice(4,6)-1];drawCal();$('cList').innerHTML='';$('cdlg').showModal();}
+function ordersOn(k){return Object.values(S.orders).filter(o=>o.base===k||o.ship===k).sort((a,b)=>b.loaded-a.loaded);}
+function drawCal(){
+  const [y,mo]=calYM,first=new Date(y,mo,1),days=new Date(y,mo+1,0).getDate(),O=cur(),today=ymd(new Date());
+  $('cTitle').textContent=`${y}年${mo+1}月`;
+  let h=[...WD].map(w=>`<div class="w">${w}</div>`).join('')+'<div></div>'.repeat(first.getDay());
+  for(let d=1;d<=days;d++){const dt=new Date(y,mo,d),k=ymd(dt);
+    const A=Object.values(S.orders).some(o=>o.base===k),Sh=Object.values(S.orders).some(o=>o.ship===k);
+    const sel=O&&(O.base===k||O.ship===k);
+    h+=`<div class="d${isWork(dt)?'':' off'}${k===today?' today':''}${sel?' sel':''}" data-k="${k}">${d}<br>${A?'<i class="a">入</i>':''}${Sh?'<i class="s">出</i>':''}</div>`;}
+  $('cGrid').innerHTML=h;
+}
+function pickDay(k){const L=ordersOn(k);
+  if(!L.length){$('cList').innerHTML=`<div style="font-size:18px;font-weight:700">${mdw(k)}：この日の報告書はありません</div>`;return;}
+  if(L.length===1){choose(L[0].id);return;}
+  $('cList').innerHTML=`<div style="font-size:18px;font-weight:700">${mdw(k)} の報告書（選んでください）</div>`+
+    L.map(o=>`<button data-b="${esc(o.id)}">${esc(o.id)}　${o.base?'入荷'+mdw(o.base)+'・':''}出荷${o.ship?mdw(o.ship):'―'}（${o.rows.length}品番）</button>`).join('');}
+function choose(id){S.batch=id;save();$('cdlg').close();render();pull();$('scan').focus();}
+
 /* ===== 画面 ===== */
 function render(){
-  const sel=$('batch');sel.innerHTML=Object.values(S.orders).sort((a,b)=>b.loaded-a.loaded).map(o=>`<option value="${esc(o.id)}"${o.id===S.batch?' selected':''}>${esc(o.id)}</option>`).join('')||'<option>（未読込）</option>';
+  const sel=$('batch');sel.innerHTML=Object.values(S.orders).sort((a,b)=>b.loaded-a.loaded).map(o=>`<option value="${esc(o.id)}"${o.id===S.batch?' selected':''}>${esc(o.id)}${o.ship?'（出荷'+md(o.ship)+'）':''}</option>`).join('')||'<option>（未読込）</option>';
   document.body.className=mode;$('mIn').classList.toggle('on',mode==='in');$('mOut').classList.toggle('on',mode==='out');
   $('scan').placeholder=(mode==='in'?'入荷':'出荷')+'モード：ここにQRを読み取り';
   const T=totals();
@@ -283,13 +450,8 @@ function render(){
    <div class="card"><div class="k">残り（箱／個）</div><div class="v">${sum('remB')}／${sum('remQ').toLocaleString()}</div></div>
    <div class="card ok"><div class="k">出荷完了品番</div><div class="v">${doneN}／${T.length}</div></div>
    <div class="card ${ngN?'red':''}"><div class="k">異常品番</div><div class="v">${ngN}</div></div>${ship}`;
-  const q=$('q').value.trim().toUpperCase(),f=$('flt').value,ord={ng:0,warn:1,'':2,wait:3,done:4};
-  let L=T.map(i=>({i,s:state(i)})).filter(x=>!q||(x.i.se+x.i.pn).toUpperCase().includes(q)).filter(x=>f!=='ng'||x.s[0]==='ng');
-  // 並び替え（選んだ並びは端末に保存）。同じ値どうしは背番順
   const srt=S.sort||'st';$('srt').value=srt;
-  const bySe=(a,b)=>String(a.i.se).localeCompare(String(b.i.se),'ja',{numeric:true});
-  const cmp={st:(a,b)=>ord[a.s[0]]-ord[b.s[0]],se:()=>0,pn:(a,b)=>String(a.i.pn).localeCompare(String(b.i.pn)),ord:(a,b)=>b.i.ord-a.i.ord}[srt]||(()=>0);
-  L.sort((a,b)=>cmp(a,b)||bySe(a,b));
+  const L=viewRows(T,false);
   const mk=k=>srt===k?(k==='ord'?' ▼':' ▲'):'';  // 並べている列に印
   $('tbl').innerHTML=`<tr><th class="l">背番${mk('se')}</th><th class="l">品番${mk('pn')}</th><th>収容数</th><th>発注(箱)${mk('ord')}</th><th>入荷(箱)</th><th>入荷(個)</th><th>出荷(箱)</th><th>出荷(個)</th><th>残(箱)</th><th>残(個)</th><th class="l">状態</th></tr>`+
    L.map(({i,s})=>`<tr class="${s[0]}"><td class="l">${esc(i.se)}</td><td class="l">${esc(i.pn)}</td><td>${i.cap||''}</td><td>${fmt(i.ord)}</td><td>${i.inB}</td><td>${i.inQ.toLocaleString()}</td><td>${i.outB}</td><td>${i.outQ.toLocaleString()}</td><td class="rem">${i.remB}</td><td class="rem">${i.remQ.toLocaleString()}</td><td class="st">${esc(s[1])}</td></tr>`).join('')||'<tr><td>報告書を読み込んでください</td></tr>';
@@ -401,6 +563,12 @@ document.addEventListener('drop',e=>{const fs=[...e.dataTransfer.files];if(fs.le
 const hSearch=()=>{hq=$('hq').value.trim();render();};
 $('hGo').onclick=hSearch;$('hq').addEventListener('keydown',e=>{if(e.key==='Enter')hSearch();});
 $('hClr').onclick=()=>{$('hq').value='';hq='';render();$('scan').focus();};
+$('bCal').onclick=openCal;$('cClose').onclick=()=>$('cdlg').close();
+$('cPrev').onclick=()=>{calYM=calYM[1]?[calYM[0],calYM[1]-1]:[calYM[0]-1,11];drawCal();$('cList').innerHTML='';};
+$('cNext').onclick=()=>{calYM=calYM[1]<11?[calYM[0],calYM[1]+1]:[calYM[0]+1,0];drawCal();$('cList').innerHTML='';};
+$('cGrid').onclick=e=>{const d=e.target.closest('.d');if(d)pickDay(d.dataset.k);};
+$('cList').onclick=e=>{const b=e.target.closest('button');if(b)choose(b.dataset.b);};
+$('bXlsx').onclick=makeXlsx;$('bPrint').onclick=printA4;
 $('batch').onchange=e=>{S.batch=e.target.value;save();render();};$('flt').onchange=render;$('srt').onchange=e=>{S.sort=e.target.value;save();render();};$('q').oninput=render;
 $('hist').addEventListener('click',e=>{const t=e.target,q=t.dataset.q,v=t.dataset.v,u=t.dataset.u;const f=id=>S.scans.find(x=>x.id===id);
   if(q){e.preventDefault();const x=f(q);
