@@ -1,17 +1,34 @@
 /**
- * 入出荷管理 共有用 GAS（ver2026-12-04b）
+ * 入出荷管理 共有用 GAS（ver2026-12-04c）
  * 使い方：出荷用アカウントのスプレッドシート → 拡張機能 → Apps Script に貼る
  * → デプロイ → ウェブアプリ（実行：自分／アクセス：全員）→ URLを各端末の設定に入れる
  * ※貼り直したときは「デプロイを管理」→ 編集 →「新しいバージョン」で更新（URLは変わりません）
  * 2026-12-04：担当者（staff）・箱数（box）の列を追加（手入力に対応）
  * 2026-12-04b：同じ入荷日の報告書を読み込んだら差し替え（入出荷データは新しい報告書へ付け替えて残す）
+ * 2026-12-04c：スプレッドシートから作っていない（単独の）Apps Script でも動くようにした
  */
 const TOKEN = '変更してください';   // ← 合言葉。端末の設定と同じにする
 const VER = 3;
+// 保存先スプレッドシートのID（URLの /d/ と /edit の間の文字）。
+// 空欄のままなら：スプレッドシートから作ったApps Scriptはそのシート、単独のApps Scriptは
+// 最初の1回だけ「高木SS入出荷管理データ」を自動で作ってそこに保存します。
+const SHEET_ID = '';
 const COLS = ['id','batch','ts','mode','type','se','pn','qty','device','ng','void','updated','raw','staff','box'];
 
+// 保存先のスプレッドシートを開く
+function ss_() {
+  if (SHEET_ID) return SpreadsheetApp.openById(SHEET_ID);
+  const act = SpreadsheetApp.getActiveSpreadsheet();
+  if (act) return act;
+  const pr = PropertiesService.getScriptProperties();
+  const id = pr.getProperty('SHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  const ss = SpreadsheetApp.create('高木SS入出荷管理データ');   // 初回だけ自動で作る（マイドライブ）
+  pr.setProperty('SHEET_ID', ss.getId());
+  return ss;
+}
 function sh_(name, head) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   let s = ss.getSheetByName(name);
   if (!s) { s = ss.insertSheet(name); s.appendRow(head); s.setFrozenRows(1); }
   else if (s.getLastColumn() < head.length) s.getRange(1, 1, 1, head.length).setValues([head]); // 列が増えたら見出しを足す
@@ -86,5 +103,5 @@ function state_(batch) {
     .map(r => { const x = {}; COLS.forEach((c, i) => x[c] = r[i] === undefined ? '' : r[i]);
       x.void = (x.void === true || x.void === 'TRUE'); x.qty = Number(x.qty); x.ts = Number(x.ts); x.updated = Number(x.updated);
       x.box = x.box === '' ? 1 : Number(x.box); x.staff = String(x.staff || ''); return x; });
-  return { ver: VER, orders, latest, scans };
+  return { ver: VER, orders, latest, scans, sheet: ss_().getUrl() };
 }

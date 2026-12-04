@@ -141,7 +141,7 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-04b</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-04c</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -634,7 +634,7 @@ function addRec(o,ngs){
 }
 
 /* ===== 共有（GAS）：端末に貯めて、つながったら自動送信 ===== */
-let syncErr='',syncOkAt=0,gasOld=false;   // 最後の通信エラーの理由／最後に成功した時刻
+let syncErr='',syncOkAt=0,gasOld=false,gasSheet='';   // 最後の通信エラーの理由／最後に成功した時刻
 async function gas(body){
   let r;
   try{r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:S.token,...body})});}
@@ -668,6 +668,9 @@ async function pull(){
     if(!S.batch&&j.latest)S.batch=j.latest;
     for(const s of j.scans||[]){const l=S.scans.find(x=>x.id===s.id);
       if(!l)S.scans.push({...s,synced:true});else if(l.synced&&s.updated>l.updated)Object.assign(l,s,{synced:true});}
+    // GASにない報告書（前の版で読み込んで送れていなかった分）は、次の同期で送る
+    const onGas=new Set((j.orders||[]).map(o=>o.id));Object.values(S.orders).forEach(o=>{if(!onGas.has(o.id)&&o.osync!==false)o.osync=false;});
+    gasSheet=j.sheet||'';
     gasOld=!(j.ver>=3);   // Code.gs が古いと担当者・箱数・差し替えが共有されない
     syncErr='';syncOkAt=Date.now();save();
   }catch(e){syncErr=e.message;console.warn(e);}
@@ -721,7 +724,7 @@ $('bCsv').onclick=()=>{const T=totals();const h='背番,品番,収容数,発注�
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`差異_${S.batch}.csv`;a.click();};
 $('bSet').onclick=()=>{$('sDev').value=S.device;$('sUrl').value=S.url;$('sTok').value=S.token;$('sHol').value=S.hol;$('sWork').value=S.work;S.staffs.forEach((n,i)=>$('sSt'+i).value=n);$('dlg').showModal();};
 $('sync').onclick=()=>alert(gasOld&&!syncErr?'GAS（Code.gs）が古い版です。担当者・箱数（手入力）や報告書の差し替えが、ほかの端末に正しく共有されません。\nGitHub の Code.gs を貼り直して、「新しいバージョン」でデプロイしてください。':syncErr?'接続エラーの理由：\n'+syncErr+'\n\n【よくある原因】\n・GASのデプロイが「アクセス：全員」になっていない\n・Code.gsを直したあと「新しいバージョン」でデプロイしていない\n・URLが /exec で終わっていない\n・合言葉が端末とGASで違う'
-  :(syncOkAt?'最後に同期した時刻：'+new Date(syncOkAt).toLocaleTimeString('ja-JP'):'まだ同期していません'));
+  :(syncOkAt?'最後に同期した時刻：'+new Date(syncOkAt).toLocaleTimeString('ja-JP')+(gasSheet?'\n\nデータの保存先（スプレッドシート）：\n'+gasSheet:''):'まだ同期していません'));
 $('sCancel').onclick=()=>$('dlg').close();
 $('sOk').onclick=()=>{
   const bad=[...calSet($('sHol').value).bad,...calSet($('sWork').value).bad];
