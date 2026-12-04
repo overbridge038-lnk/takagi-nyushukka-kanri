@@ -1,11 +1,12 @@
 /**
- * 入出荷管理 共有用 GAS（ver2026-12-04c）
+ * 入出荷管理 共有用 GAS（ver2026-12-04d）
  * 使い方：出荷用アカウントのスプレッドシート → 拡張機能 → Apps Script に貼る
  * → デプロイ → ウェブアプリ（実行：自分／アクセス：全員）→ URLを各端末の設定に入れる
  * ※貼り直したときは「デプロイを管理」→ 編集 →「新しいバージョン」で更新（URLは変わりません）
  * 2026-12-04：担当者（staff）・箱数（box）の列を追加（手入力に対応）
  * 2026-12-04b：同じ入荷日の報告書を読み込んだら差し替え（入出荷データは新しい報告書へ付け替えて残す）
  * 2026-12-04c：スプレッドシートから作っていない（単独の）Apps Script でも動くようにした
+ * 2026-12-04d：権限の許可と保存先の作成を行う setup 関数を追加（初回に1回実行）
  */
 const TOKEN = '変更してください';   // ← 合言葉。端末の設定と同じにする
 const VER = 3;
@@ -26,6 +27,12 @@ function ss_() {
   const ss = SpreadsheetApp.create('高木SS入出荷管理データ');   // 初回だけ自動で作る（マイドライブ）
   pr.setProperty('SHEET_ID', ss.getId());
   return ss;
+}
+// 初回だけ：エディタ上部の関数で「setup」を選んで ▷実行 → 権限を許可。保存先のURLが実行ログに出ます
+function setup() {
+  const ss = ss_();
+  sh_('発注', ['batch','json','loaded']); sh_('読取', COLS); sh_('差替', ['old','new','at']);
+  Logger.log('保存先：' + ss.getUrl());
 }
 function sh_(name, head) {
   const ss = ss_();
