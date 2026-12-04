@@ -106,11 +106,42 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
 #qdlg .e{color:var(--ng);font-size:20px;font-weight:800;min-height:28px}
 #qdlg .bt{display:flex;gap:12px;margin-top:10px}
 #qdlg .bt button{flex:1;font-size:26px;padding:16px}
+/* 担当者・手入力 */
+.staff{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.staff>span{font-weight:800;font-size:16px}
+.staff button,.hs button{font-size:20px;padding:10px 18px;background:#fff;color:var(--ink);border:3px solid #bbb;min-width:96px}
+.staff button.on,.hs button.on{background:#5b2a86;border-color:#5b2a86;color:#fff}
+.srow{display:flex;gap:10px}.srow #scan{flex:1}
+#bHand{font-size:20px;padding:0 18px;background:#5b2a86;border-color:#5b2a86;white-space:nowrap}
+#hdlg{max-width:760px;width:96%;padding:16px}
+#hdlg .ht{display:flex;align-items:center;gap:10px;margin-bottom:8px}#hdlg .ht b{font-size:22px;flex:1}
+#hdlg .badge{font-size:18px;font-weight:800;color:#fff;border-radius:8px;padding:4px 12px}
+#hF{font-size:20px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;width:100%;margin-bottom:8px}
+.pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:56vh;overflow:auto}
+.pg button{background:#f6f2fb;color:#3d1a63;border:2px solid #8a5cc2;padding:8px 4px;line-height:1.2}
+.pg button b{display:block;font-size:24px}.pg button small{font-size:13px;color:#555}
+.pg button.done{opacity:.55}
+.hb{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.box h3{margin:0 0 6px;font-size:17px}
+.tm{display:flex;justify-content:center;align-items:center;gap:8px}
+.spn{display:flex;flex-direction:column;border:2px solid #0d6e5c;border-radius:10px;overflow:hidden;width:76px;user-select:none}
+.spn div{font-size:24px;font-weight:700;color:#8a96a8;padding:2px 0;cursor:pointer}
+.spn div.c{font-size:36px;font-weight:800;color:var(--ink);background:#d5f7ee;cursor:default}
+.tm .co{font-size:34px;font-weight:800}
+.box button.now{margin-top:8px;font-size:18px;padding:6px 18px;background:#fff;color:var(--ink);border:2px solid var(--line)}
+.ut{display:flex;gap:6px;margin-bottom:8px}.ut button{flex:1;font-size:20px;padding:8px;background:#fff;color:var(--ink);border:2px solid var(--line)}
+.ut button.on{background:#0d6e5c;color:#fff;border-color:#0d6e5c}
+.nr{display:flex;gap:8px;align-items:center}.nr button{font-size:26px;padding:10px 14px;background:#fff;color:var(--ink);border:2px solid var(--line)}
+.nr input{flex:1;min-width:0;font-size:40px;font-weight:800;text-align:center;padding:6px;border:3px solid #0d6e5c;border-radius:10px}
+#hEq{font-size:18px;font-weight:700;margin-top:6px;min-height:24px}
+#hErr{color:var(--ng);font-size:20px;font-weight:800;min-height:26px;margin-top:6px}
+.hbtn{display:flex;gap:10px;margin-top:8px}.hbtn button{font-size:24px;padding:14px}
 </style>
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-03i</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-04a</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -120,7 +151,8 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
 </header>
 <main>
   <div class="modes"><button id="mIn" class="in on">入荷</button><button id="mOut" class="out">出荷</button></div>
-  <input id="scan" autocomplete="off" placeholder="ここにQRを読み取り（入荷モード）">
+  <div class="staff" id="staff"></div>
+  <div class="srow"><input id="scan" autocomplete="off" placeholder="ここにQRを読み取り（入荷モード）"><button id="bHand">✋ 手入力</button></div>
   <div id="result"><div class="msg dim">モードを確認して、QRを読み取ってください</div></div>
   <div class="cards" id="cards"></div>
   <div class="bar"><span>報告書：</span><select id="batch"></select><button id="bCal">📅 カレンダー</button>
@@ -145,6 +177,28 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
   <div style="margin-top:10px;text-align:right"><button id="cClose" style="background:#777;font-size:18px;padding:10px 20px">閉じる</button></div>
 </dialog>
 <div id="print"></div>
+<dialog id="hdlg">
+  <div id="hList">
+    <div class="ht"><span class="badge" id="hBadge1"></span><b>手入力：品番を選ぶ</b><button id="hClose1" style="background:#777;font-size:18px">やめる</button></div>
+    <input id="hF" placeholder="背番・品番で絞り込み" autocomplete="off">
+    <div class="pg" id="hGrid"></div>
+  </div>
+  <div id="hForm" style="display:none">
+    <div class="ht"><span class="badge" id="hBadge2"></span><b id="hTitle"></b></div>
+    <div class="hb">
+      <div class="box"><h3>時刻</h3><div class="tm"><div class="spn" id="hH"></div><span class="co">:</span><div class="spn" id="hM"></div></div><button class="now" id="hNow">今</button></div>
+      <div class="box"><h3>担当者</h3><div class="hs" id="hStaff" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center"></div></div>
+      <div class="box"><h3>数</h3>
+        <div class="ut"><button id="uBox" class="on">箱（かんばん枚数）</button><button id="uPc">個</button></div>
+        <div class="nr"><button id="nMinus">−1</button><input id="hN" type="number" inputmode="numeric" min="0" step="1"><button id="nPlus">＋1</button></div>
+        <div id="hEq"></div></div>
+      <div class="box" style="display:flex;flex-direction:column;justify-content:center">
+        <button id="hOk" style="font-size:28px;padding:22px;background:var(--ok);border-color:var(--ok)">登録する</button>
+        <div id="hErr"></div></div>
+    </div>
+    <div class="hbtn"><button id="hBack" style="background:#fff;color:var(--ink);border:2px solid var(--line)">← 品番一覧にもどる</button><div style="flex:1"></div><button id="hClose2" style="background:#777">やめる</button></div>
+  </div>
+</dialog>
 <dialog id="qdlg">
   <div class="t" id="qT">数量（個）</div>
   <div class="i" id="qI"></div>
@@ -157,6 +211,8 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
   <label>端末名（例：タブレット1）</label><input id="sDev">
   <label>GAS ウェブアプリURL（空欄＝この端末だけで動作）</label><input id="sUrl">
   <label>合言葉（GASと同じもの）</label><input id="sTok">
+  <label>担当者（5名まで。空欄は出ません）</label>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><input id="sSt0"><input id="sSt1"><input id="sSt2"><input id="sSt3"><input id="sSt4"></div>
   <div class="dim" style="margin-top:10px">トヨタカレンダー（出荷日＝入荷日の翌々稼働日の計算に使います）。土日は休み・平日は稼働が基本です。
   日付を1行に1つ（例 2026/12/28）、続けて休む日は「2026/12/26〜2027/1/4」のように〜でつなぐ。</div>
   <label>休日（平日だけど休む日）</label><textarea id="sHol" rows="4" style="width:100%;font:inherit"></textarea>
@@ -171,6 +227,9 @@ const POLL_MS=5000;                // 共有データの取り込み間隔
 const SHIP_DAYS=2;                 // 出荷日＝入荷日（CSVのM列）から何稼働日後か（翌々稼働日＝2）
 let S=JSON.parse(localStorage.getItem(STORE)||'null')||{device:'',url:'',token:'',batch:'',orders:{},scans:[]};
 S.hol=S.hol||'';S.work=S.work||'';
+S.staffs=S.staffs||['','','','',''];S.staff=S.staff||'';   // 担当者5名と、この端末で今選んでいる担当者
+const staffList=()=>S.staffs.map(x=>x.trim()).filter(Boolean);
+const bx=x=>(x.box===undefined||x.box===null||x.box==='')?1:+x.box;   // 箱数（QRは1枚＝1箱、手入力は入れた箱数）
 let mode='in';
 let hq='';                         // 履歴の検索語
 const $=id=>document.getElementById(id);
@@ -289,9 +348,9 @@ function totals(){
   const byPn={};Object.values(items).forEach(i=>byPn[basePn(i.pn)]=i);
   for(const x of live){let it=items[x.se]||byPn[basePn(x.pn)];
     if(!it){const k=key(x);it=items[k]=items[k]||{se:x.se,pn:x.pn,cap:x.qty,ord:0,ordQ:0,inB:0,inQ:0,outB:0,outQ:0,ng:[],listed:false};}
-    if(x.mode==='in'){it.inB++;it.inQ+=x.qty;}else{it.outB++;it.outQ+=x.qty;}
+    if(x.mode==='in'){it.inB+=bx(x);it.inQ+=x.qty;}else{it.outB+=bx(x);it.outQ+=x.qty;}
     if(x.ng&&!it.ng.includes(x.ng))it.ng.push(x.ng);}
-  Object.values(items).forEach(it=>{it.remB=it.inB-it.outB;it.remQ=it.inQ-it.outQ;
+  Object.values(items).forEach(it=>{it.inB=fmt(it.inB);it.outB=fmt(it.outB);it.remB=fmt(it.inB-it.outB);it.remQ=it.inQ-it.outQ;
     if(!it.listed)it.ng.push('報告書にない品番');
     if(it.outB&&!it.inB)it.ng.push('未入荷のまま出荷');
     if(it.remQ<0)it.ng.push('出荷超過');
@@ -322,7 +381,7 @@ const COLS_OUT=['背番','品番','収容数','発注(箱)','入荷(箱)','入�
 const rowVals=({i,s})=>[i.se,i.pn,i.cap||'',fmt(i.ord),i.inB,i.inQ,i.outB,i.outQ,i.remB,i.remQ,s[1]];
 const SORT_NAME={st:'未完了・異常を上に',se:'背番順',pn:'品番順',ord:'発注数の多い順'};
 const nowStr=()=>new Date().toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
-function sums(T){const sm=k=>T.reduce((a,i)=>a+i[k],0);return {ord:fmt(sm('ord')),inB:sm('inB'),inQ:sm('inQ'),outB:sm('outB'),outQ:sm('outQ'),remB:sm('remB'),remQ:sm('remQ'),
+function sums(T){const sm=k=>T.reduce((a,i)=>a+i[k],0);return {ord:fmt(sm('ord')),inB:fmt(sm('inB')),inQ:sm('inQ'),outB:fmt(sm('outB')),outQ:sm('outQ'),remB:fmt(sm('remB')),remQ:sm('remQ'),
   done:T.filter(i=>state(i)[0]==='done').length,ng:T.filter(i=>state(i)[0]==='ng').length,n:T.length};}
 
 /* ===== EXCEL出力（.xlsx を外部ライブラリなしで作る：無圧縮ZIP） ===== */
@@ -433,7 +492,7 @@ function choose(id){S.batch=id;save();$('cdlg').close();render();pull();$('scan'
 function render(){
   const sel=$('batch');sel.innerHTML=Object.values(S.orders).sort((a,b)=>b.loaded-a.loaded).map(o=>`<option value="${esc(o.id)}"${o.id===S.batch?' selected':''}>${esc(o.id)}${o.ship?'（出荷'+md(o.ship)+'）':''}</option>`).join('')||'<option>（未読込）</option>';
   document.body.className=mode;$('mIn').classList.toggle('on',mode==='in');$('mOut').classList.toggle('on',mode==='out');
-  $('scan').placeholder=(mode==='in'?'入荷':'出荷')+'モード：ここにQRを読み取り';
+  $('scan').placeholder=(mode==='in'?'入荷':'出荷')+'モード：ここにQRを読み取り';renderStaff();
   const T=totals();
   const sum=(k)=>T.reduce((a,i)=>a+i[k],0);
   const ngN=T.filter(i=>state(i)[0]==='ng').length, doneN=T.filter(i=>state(i)[0]==='done').length;
@@ -445,9 +504,9 @@ function render(){
     ship=`<div class="card ship"><div class="k">${k}</div><div class="v">${mdw(O.ship)}</div>${sub}</div>`;}
   else if(O)ship='<div class="card ship"><div class="k">出荷日</div><div class="v">―</div><div class="s w">報告書を読み直してください</div></div>';
   $('cards').innerHTML=`<div class="card"><div class="k">発注（箱）</div><div class="v">${fmt(sum('ord'))}</div></div>
-   <div class="card"><div class="k">入荷（箱／個）</div><div class="v">${sum('inB')}／${sum('inQ').toLocaleString()}</div></div>
-   <div class="card"><div class="k">出荷（箱／個）</div><div class="v">${sum('outB')}／${sum('outQ').toLocaleString()}</div></div>
-   <div class="card"><div class="k">残り（箱／個）</div><div class="v">${sum('remB')}／${sum('remQ').toLocaleString()}</div></div>
+   <div class="card"><div class="k">入荷（箱／個）</div><div class="v">${fmt(sum('inB'))}／${sum('inQ').toLocaleString()}</div></div>
+   <div class="card"><div class="k">出荷（箱／個）</div><div class="v">${fmt(sum('outB'))}／${sum('outQ').toLocaleString()}</div></div>
+   <div class="card"><div class="k">残り（箱／個）</div><div class="v">${fmt(sum('remB'))}／${sum('remQ').toLocaleString()}</div></div>
    <div class="card ok"><div class="k">出荷完了品番</div><div class="v">${doneN}／${T.length}</div></div>
    <div class="card ${ngN?'red':''}"><div class="k">異常品番</div><div class="v">${ngN}</div></div>${ship}`;
   const srt=S.sort||'st';$('srt').value=srt;
@@ -461,15 +520,16 @@ function render(){
   if(hw)H=H.filter(x=>(String(x.se)+' '+String(x.pn).replace(/-/g,'')).toUpperCase().includes(hw));
   $('hInfo').textContent=hw?`「${hq}」の検索結果：${H.length}件（入荷${H.filter(x=>x.mode==='in'&&!x.void).length}・出荷${H.filter(x=>x.mode==='out'&&!x.void).length}）`:'';
   if(!hw)H=H.slice(0,30);
-  $('hist').innerHTML=`<tr><th class="l">時刻</th><th>区分</th><th>QR</th><th class="l">背番</th><th class="l">品番</th><th>数量(個)</th><th class="l">端末</th><th class="l">異常</th><th></th></tr>`+
-   (H.length?'':`<tr><td class="l" colspan="9">${hw?'見つかりません':'まだ読取がありません'}</td></tr>`)+H.map(x=>`<tr style="${x.void?'text-decoration:line-through;color:#999':''}" class="${x.ng?'warn':''}"><td class="l">${new Date(x.ts).toLocaleTimeString('ja-JP')}</td><td class="${x.mode==='in'?'kin':'kout'}">${x.mode==='in'?'入荷':'出荷'}</td><td>${esc(x.type)}</td><td class="l">${esc(x.se)}</td><td class="l">${esc(x.pn)}</td>
-   <td><a href="#" class="qty" data-q="${x.id}">${x.qty}</a></td><td class="l">${esc(x.device)}</td><td class="l">${esc(x.ng)}</td><td>${x.void?`<button class="sm" data-u="${x.id}">戻す</button>`:`<button class="sm" data-v="${x.id}">取消</button>`}</td></tr>`).join('');
+  $('hist').innerHTML=`<tr><th class="l">時刻</th><th>区分</th><th>QR</th><th class="l">背番</th><th class="l">品番</th><th>箱</th><th>数量(個)</th><th class="l">担当</th><th class="l">端末</th><th class="l">異常</th><th></th></tr>`+
+   (H.length?'':`<tr><td class="l" colspan="11">${hw?'見つかりません':'まだ読取がありません'}</td></tr>`)+H.map(x=>`<tr style="${x.void?'text-decoration:line-through;color:#999':''}" class="${x.ng?'warn':''}"><td class="l">${new Date(x.ts).toLocaleTimeString('ja-JP')}</td><td class="${x.mode==='in'?'kin':'kout'}">${x.mode==='in'?'入荷':'出荷'}</td><td style="${x.type==='手入力'?'color:#5b2a86;font-weight:800':''}">${esc(x.type)}</td><td class="l">${esc(x.se)}</td><td class="l">${esc(x.pn)}</td><td>${fmt(bx(x))}</td>
+   <td><a href="#" class="qty" data-q="${x.id}">${x.qty}</a></td><td class="l">${esc(x.staff||'')}</td><td class="l">${esc(x.device)}</td><td class="l">${esc(x.ng)}</td><td>${x.void?`<button class="sm" data-u="${x.id}">戻す</button>`:`<button class="sm" data-v="${x.id}">取消</button>`}</td></tr>`).join('');
   // 表示は「最後の通信の結果」で決める（通信の途中で同期OKに戻さない＝チカチカ防止）
   const n=unsynced(),pend=n?`（送信待ち ${n}件）`:'';
   if(!S.url){$('sync').textContent='この端末のみ';$('sync').className='off';}
   else if(!navigator.onLine){$('sync').textContent='オフライン'+pend;$('sync').className='off';}
   else if(syncErr){$('sync').textContent='接続エラー'+pend;$('sync').className='ng';}
   else if(!syncOkAt){$('sync').textContent='接続中…'+pend;$('sync').className='off';}
+  else if(gasOld){$('sync').textContent='GASの更新が必要'+pend;$('sync').className='off';}
   else{$('sync').textContent=n?`送信待ち ${n}件`:'同期OK';$('sync').className=n?'off':'ok';}
 }
 const unsynced=()=>S.scans.filter(x=>!x.synced).length;
@@ -484,10 +544,52 @@ function askQty(title,info,val){return new Promise(res=>{
   $('qV').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok();}};
   d.showModal();setTimeout(()=>{$('qV').focus();$('qV').select();},50);});}
 
+/* ===== 担当者：設定で5名まで登録。登録があるのに未選択なら止める（ポカヨケ） ===== */
+const staffOk=()=>!staffList().length||staffList().includes(S.staff);
+function renderStaff(){const L=staffList();
+  $('staff').innerHTML=L.length?'<span>担当：</span>'+L.map(n=>`<button data-st="${esc(n)}" class="${n===S.staff?'on':''}">${esc(n)}</button>`).join('')+(staffOk()?'':'<span style="color:var(--ng)">← 担当者を選んでください</span>')
+    :'<span class="dim" style="font-weight:400">担当者は「設定」で5名まで登録できます</span>';}
+
+/* ===== 手入力：品番一覧 → 時刻・担当者・数を入れて登録 ===== */
+const H$={row:null,h:0,m:0,unit:'box',staff:''};
+function openHand(){
+  if(!cur()){result('ng','報告書が未読込','先に出荷数報告書（CSV/PDF）を読み込んでください');return;}
+  const b=mode==='in'?['入荷','var(--in)']:['出荷','var(--out)'];
+  ['hBadge1','hBadge2'].forEach(id=>{$(id).textContent=b[0];$(id).style.background=b[1];});
+  $('hF').value='';drawHandGrid();$('hList').style.display='';$('hForm').style.display='none';$('hdlg').showModal();setTimeout(()=>$('hF').focus(),50);}
+function drawHandGrid(){
+  const q=$('hF').value.trim().toUpperCase().replace(/[-\s]/g,''),T=totals();
+  const L=cur().rows.filter(r=>!q||(r.se+r.pn.replace(/-/g,'')).toUpperCase().includes(q)).sort((a,b)=>String(a.se).localeCompare(String(b.se),'ja',{numeric:true}));
+  $('hGrid').innerHTML=L.map(r=>{const it=T.find(i=>i.se===r.se)||{},dn=mode==='out'?it.remQ===0&&it.outB>0:it.inB>=r.boxes;
+    return `<button data-se="${esc(r.se)}" class="${dn?'done':''}"><b>${esc(r.se)}</b><small>${esc(r.pn)}</small><br><small>${mode==='in'?`入荷${it.inB||0}／${fmt(r.boxes)}箱`:`残${it.remB||0}箱`}</small></button>`;}).join('')||'<div style="font-size:18px">該当する品番がありません</div>';}
+function openForm(se){
+  const r=cur().rows.find(x=>x.se===se);if(!r)return;H$.row=r;
+  const d=new Date();H$.h=d.getHours();H$.m=d.getMinutes();H$.unit='box';H$.staff=S.staff;
+  $('hTitle').textContent=`${r.se}　${r.pn}　（収容数 ${r.cap}）`;$('hN').value=1;$('hErr').textContent='';
+  $('hList').style.display='none';$('hForm').style.display='';drawForm();}
+function spin(el,v,max){const f=n=>String((n+max)%max).padStart(2,'0');el.innerHTML=`<div data-d="-1">${f(v-1)}</div><div class="c">${f(v)}</div><div data-d="1">${f(v+1)}</div>`;}
+function drawForm(){
+  spin($('hH'),H$.h,24);spin($('hM'),H$.m,60);
+  const L=staffList();$('hStaff').innerHTML=L.length?L.map(n=>`<button data-hs="${esc(n)}" class="${n===H$.staff?'on':''}">${esc(n)}</button>`).join(''):'<span class="dim">設定で登録してください</span>';
+  $('uBox').classList.toggle('on',H$.unit==='box');$('uPc').classList.toggle('on',H$.unit==='pc');
+  const n=+$('hN').value||0,cap=H$.row.cap;
+  $('hEq').textContent=H$.unit==='box'?`＝ ${(n*cap).toLocaleString()}個（${n}箱×${cap}）`:(cap?`＝ ${fmt(n/cap)}箱分（収容数${cap}）`:'');}
+function saveHand(){
+  const n=$('hN').value.trim(),r=H$.row;
+  if(!/^\d+$/.test(n)||+n<=0){$('hErr').textContent='1以上の数字を入れてください';return;}
+  if(staffList().length&&!H$.staff){$('hErr').textContent='担当者を選んでください';return;}
+  const qty=H$.unit==='box'?+n*r.cap:+n,box=H$.unit==='box'?+n:(r.cap?fmt(+n/r.cap):1);
+  const d=new Date();d.setHours(H$.h,H$.m,0,0);
+  if(H$.staff){S.staff=H$.staff;}   // 手入力で選んだ担当者を、この端末の担当者にする
+  $('hdlg').close();
+  addRec({ts:d.getTime(),type:'手入力',se:r.se,pn:r.pn,qty,box,staff:H$.staff,raw:'HAND:'+uid()},[]);
+  $('scan').focus();}
+
 /* ===== 読取処理 ===== */
 async function onScan(raw){
   raw=raw.trim();if(!raw)return;
   if(!cur()){result('ng','報告書が未読込','先に出荷数報告書（CSV/PDF）を読み込んでください');return;}
+  if(!staffOk()){result('ng','担当者を選んでください','上の担当者ボタンを押してから読み取ってください（数えていません）');return;}
   const p=parseQr(raw);
   if(!p){result('ng','読めないQR','3種類（TP・現品票・購入）以外です。もう一度読み取ってください');return;}
   if(S.scans.some(x=>!x.void&&x.batch===S.batch&&x.mode===mode&&x.raw===p.raw)){result('ng','二重読み取り','同じQRを'+(mode==='in'?'入荷':'出荷')+'で既に読んでいます（数えていません）');return;}
@@ -498,24 +600,29 @@ async function onScan(raw){
     if(p.qty&&r.cap&&p.qty!==r.cap)ngs.push('収容数違い(報告書'+r.cap+')');}
   let qty=p.qty;
   if(p.type==='購入'){const v=await askQty('購入かんばん：数量（個）',`品番 <b>${esc(p.pn)}</b>`,'');if(v===null){$('scan').focus();return;}qty=v;}
-  const rec={id:uid(),batch:S.batch,ts:Date.now(),mode,type:p.type,se:r?r.se:p.se,pn:p.pn,qty,device:S.device||'端末',ng:ngs.join('・'),void:false,updated:Date.now(),raw:p.raw,synced:false};
+  addRec({ts:Date.now(),type:p.type,se:r?r.se:p.se,pn:p.pn,qty,box:1,staff:S.staff,raw:p.raw},ngs);
+}
+/* 読取（QR・手入力）を記録して、結果を知らせる */
+function addRec(o,ngs){
+  const rec={id:uid(),batch:S.batch,mode,device:S.device||'端末',ng:ngs.join('・'),void:false,updated:Date.now(),synced:false,...o};
+  const qty=rec.qty;
   S.scans.push(rec);save();
   const it=totals().find(i=>i.se===rec.se||(!rec.se&&basePn(i.pn)===basePn(rec.pn)));
   let cls='ok',msg;
-  if(mode==='in'){msg=`入荷 ${it.inB}箱目／発注${fmt(it.ord)}箱　入荷計${it.inQ.toLocaleString()}個`;
+  if(mode==='in'){msg=`入荷 ${it.inB}箱${rec.type==='手入力'?'（計）':'目'}／発注${fmt(it.ord)}箱　入荷計${it.inQ.toLocaleString()}個`;
     if(it.ord&&it.inB>it.ord){ngs.push('発注より多い');cls='warn';}}
   else{msg=`あと ${it.remB}箱（${it.remQ.toLocaleString()}個）`;
     if(!it.inB){cls='ng';ngs.push('未入荷のまま出荷');}else if(it.remQ<0){cls='ng';ngs.push('出荷超過');}
     else if(it.remQ===0){msg='✔ 出荷完了　'+msg;}
-    else if(it.remB>0&&qty!==it.cap&&it.cap){cls='warn';msg+='　※端数：数量を確認';}}
+    else if(it.remB>0&&it.cap&&qty%it.cap!==0){cls='warn';msg+='　※端数：数量を確認';}}
   if(ngs.length&&cls==='ok')cls='warn';
   if(/品番違い|未入荷のまま|超過/.test(ngs.join()))cls='ng';
-  result(cls,`${esc(rec.se)}　${esc(rec.pn)}　${qty}個`,esc(msg)+(ngs.length?'<br>⚠ '+esc(ngs.join('・')):''));
+  result(cls,`${rec.type==='手入力'?'✋ ':''}${esc(rec.se)}　${esc(rec.pn)}　${rec.type==='手入力'?fmt(bx(rec))+'箱・':''}${qty}個`,esc(msg)+(ngs.length?'<br>⚠ '+esc(ngs.join('・')):''));
   render();push();
 }
 
 /* ===== 共有（GAS）：端末に貯めて、つながったら自動送信 ===== */
-let syncErr='',syncOkAt=0;   // 最後の通信エラーの理由／最後に成功した時刻
+let syncErr='',syncOkAt=0,gasOld=false;   // 最後の通信エラーの理由／最後に成功した時刻
 async function gas(body){
   let r;
   try{r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:S.token,...body})});}
@@ -544,6 +651,7 @@ async function pull(){
     if(!S.batch&&j.latest)S.batch=j.latest;
     for(const s of j.scans||[]){const l=S.scans.find(x=>x.id===s.id);
       if(!l)S.scans.push({...s,synced:true});else if(l.synced&&s.updated>l.updated)Object.assign(l,s,{synced:true});}
+    gasOld=!(j.ver>=2);   // Code.gs が古いと担当者・箱数が共有されない
     syncErr='';syncOkAt=Date.now();save();
   }catch(e){syncErr=e.message;console.warn(e);}
   finally{pulling=false;render();}
@@ -563,6 +671,21 @@ document.addEventListener('drop',e=>{const fs=[...e.dataTransfer.files];if(fs.le
 const hSearch=()=>{hq=$('hq').value.trim();render();};
 $('hGo').onclick=hSearch;$('hq').addEventListener('keydown',e=>{if(e.key==='Enter')hSearch();});
 $('hClr').onclick=()=>{$('hq').value='';hq='';render();$('scan').focus();};
+$('staff').onclick=e=>{const b=e.target.closest('button');if(b){S.staff=b.dataset.st;save();render();$('scan').focus();}};
+$('bHand').onclick=openHand;$('hF').oninput=drawHandGrid;
+$('hGrid').onclick=e=>{const b=e.target.closest('button');if(b)openForm(b.dataset.se);};
+$('hBack').onclick=()=>{$('hForm').style.display='none';$('hList').style.display='';drawHandGrid();};
+['hClose1','hClose2'].forEach(id=>$(id).onclick=()=>{$('hdlg').close();$('scan').focus();});
+$('hH').onclick=e=>{const d=+e.target.dataset.d;if(d){H$.h=(H$.h+d+24)%24;drawForm();}};
+$('hM').onclick=e=>{const d=+e.target.dataset.d;if(d){H$.m=(H$.m+d+60)%60;drawForm();}};
+['hH','hM'].forEach(id=>$(id).addEventListener('wheel',e=>{e.preventDefault();const d=e.deltaY>0?1:-1;if(id==='hH')H$.h=(H$.h+d+24)%24;else H$.m=(H$.m+d+60)%60;drawForm();},{passive:false}));
+$('hNow').onclick=()=>{const d=new Date();H$.h=d.getHours();H$.m=d.getMinutes();drawForm();};
+$('hStaff').onclick=e=>{const b=e.target.closest('button');if(b){H$.staff=b.dataset.hs;$('hErr').textContent='';drawForm();}};
+$('uBox').onclick=()=>{H$.unit='box';drawForm();};$('uPc').onclick=()=>{H$.unit='pc';if(+$('hN').value===1)$('hN').value=H$.row.cap;drawForm();};
+$('nMinus').onclick=()=>{$('hN').value=Math.max(0,(+$('hN').value||0)-1);drawForm();};
+$('nPlus').onclick=()=>{$('hN').value=(+$('hN').value||0)+1;drawForm();};
+$('hN').oninput=drawForm;$('hN').onkeydown=e=>{if(e.key==='Enter')saveHand();};
+$('hOk').onclick=saveHand;
 $('bCal').onclick=openCal;$('cClose').onclick=()=>$('cdlg').close();
 $('cPrev').onclick=()=>{calYM=calYM[1]?[calYM[0],calYM[1]-1]:[calYM[0]-1,11];drawCal();$('cList').innerHTML='';};
 $('cNext').onclick=()=>{calYM=calYM[1]<11?[calYM[0],calYM[1]+1]:[calYM[0]+1,0];drawCal();$('cList').innerHTML='';};
@@ -579,15 +702,15 @@ $('hist').addEventListener('click',e=>{const t=e.target,q=t.dataset.q,v=t.datase
 $('bCsv').onclick=()=>{const T=totals();const h='背番,品番,収容数,発注箱,入荷箱,入荷個,出荷箱,出荷個,残箱,残個,状態\n';
   const b=new Blob(['﻿'+h+T.map(i=>[i.se,i.pn,i.cap,fmt(i.ord),i.inB,i.inQ,i.outB,i.outQ,i.remB,i.remQ,state(i)[1]].join(',')).join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`差異_${S.batch}.csv`;a.click();};
-$('bSet').onclick=()=>{$('sDev').value=S.device;$('sUrl').value=S.url;$('sTok').value=S.token;$('sHol').value=S.hol;$('sWork').value=S.work;$('dlg').showModal();};
-$('sync').onclick=()=>alert(syncErr?'接続エラーの理由：\n'+syncErr+'\n\n【よくある原因】\n・GASのデプロイが「アクセス：全員」になっていない\n・Code.gsを直したあと「新しいバージョン」でデプロイしていない\n・URLが /exec で終わっていない\n・合言葉が端末とGASで違う'
+$('bSet').onclick=()=>{$('sDev').value=S.device;$('sUrl').value=S.url;$('sTok').value=S.token;$('sHol').value=S.hol;$('sWork').value=S.work;S.staffs.forEach((n,i)=>$('sSt'+i).value=n);$('dlg').showModal();};
+$('sync').onclick=()=>alert(gasOld&&!syncErr?'GAS（Code.gs）が古い版です。担当者・箱数（手入力）がほかの端末に共有されません。\nGitHub の Code.gs を貼り直して、「新しいバージョン」でデプロイしてください。':syncErr?'接続エラーの理由：\n'+syncErr+'\n\n【よくある原因】\n・GASのデプロイが「アクセス：全員」になっていない\n・Code.gsを直したあと「新しいバージョン」でデプロイしていない\n・URLが /exec で終わっていない\n・合言葉が端末とGASで違う'
   :(syncOkAt?'最後に同期した時刻：'+new Date(syncOkAt).toLocaleTimeString('ja-JP'):'まだ同期していません'));
 $('sCancel').onclick=()=>$('dlg').close();
 $('sOk').onclick=()=>{
   const bad=[...calSet($('sHol').value).bad,...calSet($('sWork').value).bad];
   if(bad.length){alert('カレンダーの日付が読めません（直してから保存）：\n'+bad.join('\n'));return;}  // ポカヨケ：読めない日付は保存しない
   const calChg=S.hol!==$('sHol').value||S.work!==$('sWork').value;
-  S.device=$('sDev').value.trim();S.url=$('sUrl').value.trim();S.token=$('sTok').value.trim();S.hol=$('sHol').value;S.work=$('sWork').value;
+  S.device=$('sDev').value.trim();S.url=$('sUrl').value.trim();S.token=$('sTok').value.trim();S.hol=$('sHol').value;S.work=$('sWork').value;S.staffs=[0,1,2,3,4].map(i=>$('sSt'+i).value.trim());
   if(calChg)Object.values(S.orders).forEach(o=>{if(o.base||o.del){setShip(o);pushOrders(o.id);}});  // カレンダー変更→出荷日を計算し直して共有
   save();$('dlg').close();pull();render();};
 addEventListener('online',()=>{pull();});addEventListener('offline',render);
