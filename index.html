@@ -141,7 +141,7 @@ a.qty{display:inline-block;min-width:56px;padding:4px 10px;font-size:17px;font-w
 </head>
 <body class="in">
 <header>
-  <h1>入出荷管理 <small>ver2026-12-04a</small></h1>
+  <h1>入出荷管理 <small>ver2026-12-04b</small></h1>
   <span id="sync" class="off">未接続</span>
   <div class="sp"></div>
   <button id="bLoad">出荷数報告書 読込（CSV/PDF）</button>
@@ -315,10 +315,22 @@ async function handleFiles(fs){
   const id=src.file.replace(/\.(csv|pdf)$/i,'').replace(/PRN$/i,'');
   const maxD=(rs,k)=>rs.filter(o=>o.kubun==='A').map(o=>String(o[k]||'').replace(/\D/g,'')).filter(x=>/^\d{8}$/.test(x)).sort().pop()||'';
   const base=PEND.csv?maxD(PEND.csv.rows,'iss'):'',del=maxD(src.rows,'date');   // base＝入荷日（M列）、del＝報告書の出荷日（K列）
-  S.orders[id]={id,file:src.file,rows:stack(src.rows),loaded:Date.now(),base,del};setShip(S.orders[id]);S.batch=id;save();
-  showWarn(w);render();pushOrders(id);
+  // 同じ入荷日（M列）の報告書がすでにあれば「上書き」：報告書は新しい方に差し替え、入出荷データは引き継ぐ
+  const olds=base?Object.values(S.orders).filter(o=>o.id!==id&&o.base===base).map(o=>o.id):[];
+  const prev=S.orders[id];
+  S.orders[id]={id,file:src.file,rows:stack(src.rows),loaded:Date.now(),base,del,replaces:olds,osync:false};setShip(S.orders[id]);
+  const moved=replaceOrders(id,olds,true);S.batch=id;save();
+  if(olds.length)w=(w?w+'　':'')+`入荷日${mdw(base)}の報告書 ${olds.join('・')} を ${id} に差し替えました（入出荷データ ${moved}件はそのまま引き継ぎ）。`;
+  else if(prev)w=(w?w+'　':'')+`報告書 ${id} を新しい内容に差し替えました（入出荷データはそのまま）。`;
+  showWarn(w);render();push();
 }
-const showWarn=t=>{$('warn').innerHTML=t?`<div class="card ${/一致しません/.test(t)?'red':'ok'}" style="margin:6px 0">${esc(t)}</div>`:'';};
+/* 古い報告書を消して、その入出荷データを新しい報告書へ付け替える（データは消さない） */
+function replaceOrders(id,olds,mine){let n=0;
+  for(const old of olds||[]){if(old===id)continue;delete S.orders[old];if(S.batch===old)S.batch=id;
+    S.scans.forEach(x=>{if(x.batch===old){x.batch=id;n++;if(mine||!x.synced){x.updated=Date.now();x.synced=false;}}});}
+  return n;
+}
+const showWarn=t=>{$('warn').innerHTML=t?`<div class="card ${/一致しません/.test(t)?'red':'ok'}" style="margin:6px 0;font-size:16px;font-weight:700">${esc(t)}</div>`:'';};
 
 /* ===== QR解析：3種類 ===== */
 function parseQr(raw){
@@ -532,7 +544,7 @@ function render(){
   else if(gasOld){$('sync').textContent='GASの更新が必要'+pend;$('sync').className='off';}
   else{$('sync').textContent=n?`送信待ち ${n}件`:'同期OK';$('sync').className=n?'off':'ok';}
 }
-const unsynced=()=>S.scans.filter(x=>!x.synced).length;
+const unsynced=()=>S.scans.filter(x=>!x.synced).length+Object.values(S.orders).filter(o=>o.osync===false).length;
 function result(cls,big,msg){const r=$('result');r.className=cls;r.innerHTML=`<div class="big">${big}</div><div class="msg">${msg}</div>`;beep(cls==='ng'?'ng':cls==='warn'?'warn':'ok');}
 
 /* ===== 数量の入力（大きな画面）：0以上の整数だけ受け付ける＝ポカヨケ ===== */
@@ -636,22 +648,27 @@ async function gas(body){
 let busy=false;
 async function push(){
   if(!S.url||busy||!navigator.onLine)return;busy=true;
-  try{const list=S.scans.filter(x=>!x.synced);
+  try{// 報告書：送れるまで何度でも送る（送れなかった分が別の端末に出ない、を防ぐ）
+    for(const o of Object.values(S.orders).filter(o=>o.osync===false)){const {osync,...body}=o;const t=o.loaded+'/'+(o.shipUpd||0);
+      await gas({action:'setOrders',batch:o.id,order:body,replaces:o.replaces||[]});if(S.orders[o.id]&&S.orders[o.id].loaded+'/'+(S.orders[o.id].shipUpd||0)===t)S.orders[o.id].osync=true;save();}
+    const list=S.scans.filter(x=>!x.synced);
     if(list.length){await gas({action:'upsert',scans:list.map(({synced,...r})=>r)});list.forEach(x=>{if(x.updated===list.find(y=>y.id===x.id).updated)x.synced=true;});save();}
   }catch(e){syncErr=e.message;console.warn(e);}finally{busy=false;}render();
 }
-async function pushOrders(id){if(!S.url||!navigator.onLine)return;try{await gas({action:'setOrders',batch:id,order:S.orders[id]});}catch(e){console.warn(e);}}
+function pushOrders(id){if(S.orders[id]){S.orders[id].osync=false;save();}push();}
 let pulling=false;
 async function pull(){
   if(!S.url||!navigator.onLine||pulling)return;   // 前の通信が終わる前に次を出さない（GAS側の順番待ちを防ぐ）
   pulling=true;
   try{await push();if(syncErr&&unsynced())throw new Error(syncErr);
     const j=await gas({action:'state',batch:S.batch});
-    for(const o of j.orders||[]){const l=S.orders[o.id];if(!l||l.loaded<o.loaded||(l.loaded===o.loaded&&(o.shipUpd||0)>(l.shipUpd||0)))S.orders[o.id]=o;}
+    for(const o of j.orders||[])replaceOrders(o.id,o.replaces,false);   // ほかの端末での「上書き」を反映
+    for(const o of j.orders||[]){const l=S.orders[o.id];if(l&&l.osync===false)continue;
+      if(!l||l.loaded<o.loaded||(l.loaded===o.loaded&&(o.shipUpd||0)>(l.shipUpd||0)))S.orders[o.id]={...o,osync:true};}
     if(!S.batch&&j.latest)S.batch=j.latest;
     for(const s of j.scans||[]){const l=S.scans.find(x=>x.id===s.id);
       if(!l)S.scans.push({...s,synced:true});else if(l.synced&&s.updated>l.updated)Object.assign(l,s,{synced:true});}
-    gasOld=!(j.ver>=2);   // Code.gs が古いと担当者・箱数が共有されない
+    gasOld=!(j.ver>=3);   // Code.gs が古いと担当者・箱数・差し替えが共有されない
     syncErr='';syncOkAt=Date.now();save();
   }catch(e){syncErr=e.message;console.warn(e);}
   finally{pulling=false;render();}
@@ -703,7 +720,7 @@ $('bCsv').onclick=()=>{const T=totals();const h='背番,品番,収容数,発注�
   const b=new Blob(['﻿'+h+T.map(i=>[i.se,i.pn,i.cap,fmt(i.ord),i.inB,i.inQ,i.outB,i.outQ,i.remB,i.remQ,state(i)[1]].join(',')).join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`差異_${S.batch}.csv`;a.click();};
 $('bSet').onclick=()=>{$('sDev').value=S.device;$('sUrl').value=S.url;$('sTok').value=S.token;$('sHol').value=S.hol;$('sWork').value=S.work;S.staffs.forEach((n,i)=>$('sSt'+i).value=n);$('dlg').showModal();};
-$('sync').onclick=()=>alert(gasOld&&!syncErr?'GAS（Code.gs）が古い版です。担当者・箱数（手入力）がほかの端末に共有されません。\nGitHub の Code.gs を貼り直して、「新しいバージョン」でデプロイしてください。':syncErr?'接続エラーの理由：\n'+syncErr+'\n\n【よくある原因】\n・GASのデプロイが「アクセス：全員」になっていない\n・Code.gsを直したあと「新しいバージョン」でデプロイしていない\n・URLが /exec で終わっていない\n・合言葉が端末とGASで違う'
+$('sync').onclick=()=>alert(gasOld&&!syncErr?'GAS（Code.gs）が古い版です。担当者・箱数（手入力）や報告書の差し替えが、ほかの端末に正しく共有されません。\nGitHub の Code.gs を貼り直して、「新しいバージョン」でデプロイしてください。':syncErr?'接続エラーの理由：\n'+syncErr+'\n\n【よくある原因】\n・GASのデプロイが「アクセス：全員」になっていない\n・Code.gsを直したあと「新しいバージョン」でデプロイしていない\n・URLが /exec で終わっていない\n・合言葉が端末とGASで違う'
   :(syncOkAt?'最後に同期した時刻：'+new Date(syncOkAt).toLocaleTimeString('ja-JP'):'まだ同期していません'));
 $('sCancel').onclick=()=>$('dlg').close();
 $('sOk').onclick=()=>{
